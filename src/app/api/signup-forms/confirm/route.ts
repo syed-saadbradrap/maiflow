@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import { confirmSignupSubscription } from "@/server/services/signup-forms";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
