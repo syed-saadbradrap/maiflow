@@ -1,0 +1,1243 @@
+// MailFlow Prisma Schema
+// Multi-tenant email marketing platform with organization isolation.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================================================
+// Better Auth core models
+// =============================================================================
+
+enum PlatformRole {
+  none
+  support
+  admin
+  super_admin
+}
+
+model User {
+  id               String       @id @default(cuid())
+  name             String
+  email            String       @unique
+  emailVerified    Boolean      @default(false)
+  image            String?
+  platformRole     PlatformRole @default(none)
+  suspendedAt      DateTime?
+  suspendedReason  String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
+  members       Member[]
+  invitations   Invitation[] @relation("InvitedBy")
+  auditLogs     AuditLog[]
+
+  @@index([platformRole])
+  @@index([suspendedAt])
+  @@map("user")
+}
+
+model Session {
+  id                   String   @id @default(cuid())
+  expiresAt            DateTime
+  token                String   @unique
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  ipAddress            String?
+  userAgent            String?
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganizationId String?
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// =============================================================================
+// Organizations (tenants) — Better Auth organization plugin
+// =============================================================================
+
+enum MemberRole {
+  owner
+  admin
+  member
+}
+
+model Organization {
+  id               String    @id @default(cuid())
+  name             String
+  slug             String    @unique
+  logo             String?
+  metadata         String?
+  status           String    @default("active")
+  suspendedAt      DateTime?
+  suspendedReason  String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  members       Member[]
+  invitations   Invitation[]
+  settings      OrganizationSettings?
+  billing       BillingAccount?
+  abuseReports  AbuseReport[]
+  invoices      Invoice[]
+  usageMeters   UsageMeter[]
+  apiKeys       ApiKey[]
+  outboundWebhooks OutboundWebhook[]
+  contacts      Contact[]
+  lists         ContactList[]
+  tags          Tag[]
+  segments      Segment[]
+  contactNotes  ContactNote[]
+  contactEvents ContactEvent[]
+  consentEvents ConsentEvent[]
+  contactImports ContactImport[]
+  campaigns     Campaign[]
+  campaignRecipients CampaignRecipient[]
+  campaignLinks CampaignLink[]
+  emailProviders EmailProviderConfig[]
+  emailOutbox   EmailOutbox[]
+  emailTrackingEvents EmailTrackingEvent[]
+  templates     EmailTemplate[]
+  mediaAssets   MediaAsset[]
+  automations   Automation[]
+  automationEnrollments AutomationEnrollment[]
+  automationStepRuns AutomationStepRun[]
+  integrations  Integration[]
+  signupForms   SignupForm[]
+  signupFormSubmissions SignupFormSubmission[]
+  landingPages  LandingPage[]
+  auditLogs     AuditLog[]
+  activities    Activity[]
+
+  @@index([status])
+  @@map("organization")
+}
+
+model Member {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("member")
+}
+
+model Invitation {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String       @default("member")
+  status         String       @default("pending")
+  expiresAt      DateTime
+  inviterId      String
+  inviter        User         @relation("InvitedBy", fields: [inviterId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+
+model OrganizationSettings {
+  id               String       @id @default(cuid())
+  organizationId   String       @unique
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fromName         String?
+  fromEmail        String?
+  replyToEmail     String?
+  companyName      String?
+  mailingAddress   String?
+  timezone         String       @default("UTC")
+  defaultLanguage  String       @default("en")
+  trackOpens       Boolean      @default(true)
+  trackClicks      Boolean      @default(true)
+  doubleOptIn      Boolean      @default(false)
+  campaignBatchSize Int         @default(100)
+  campaignRatePerSecond Int     @default(10)
+  campaignWorkerConcurrency Int @default(2)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@map("organization_settings")
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  canceled
+  incomplete
+  unpaid
+  paused
+}
+
+enum BillingInterval {
+  monthly
+  yearly
+}
+
+model Plan {
+  id                   String   @id @default(cuid())
+  key                  String   @unique
+  name                 String
+  description          String?
+  monthlyPriceCents    Int      @default(0)
+  yearlyPriceCents     Int      @default(0)
+  contactLimit         Int      @default(500)
+  emailLimit           Int      @default(2000)
+  teamMemberLimit      Int      @default(1)
+  automationLimit      Int      @default(1)
+  campaignLimit        Int      @default(5)
+  features             Json?
+  stripePriceIdMonthly String?
+  stripePriceIdYearly  String?
+  isActive             Boolean  @default(true)
+  isPublic             Boolean  @default(true)
+  sortOrder            Int      @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  billingAccounts BillingAccount[]
+
+  @@index([isActive, sortOrder])
+  @@map("plan")
+}
+
+model BillingAccount {
+  id                     String             @id @default(cuid())
+  organizationId         String             @unique
+  organization           Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  planId                 String?
+  planRef                Plan?              @relation(fields: [planId], references: [id], onDelete: SetNull)
+  plan                   String             @default("free")
+  status                 SubscriptionStatus @default(active)
+  billingInterval        BillingInterval    @default(monthly)
+  contactLimit           Int                @default(500)
+  emailLimit             Int                @default(2000)
+  teamMemberLimit        Int                @default(1)
+  automationLimit        Int                @default(1)
+  campaignLimit          Int                @default(5)
+  emailsSentMonth        Int                @default(0)
+  campaignsCreatedMonth  Int                @default(0)
+  usageResetAt           DateTime?
+  trialEndsAt            DateTime?
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  canceledAt             DateTime?
+  stripeCustomerId       String?            @unique
+  stripeSubscriptionId   String?            @unique
+  stripePriceId          String?
+  paymentStatus          String             @default("n/a")
+  billingEmail           String?
+  lastPaymentError       String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  @@index([status])
+  @@index([plan])
+  @@map("billing_account")
+}
+
+model Invoice {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  stripeInvoiceId  String?      @unique
+  number           String?
+  amountCents      Int
+  currency         String       @default("usd")
+  status           String
+  hostedInvoiceUrl String?
+  pdfUrl           String?
+  periodStart      DateTime?
+  periodEnd        DateTime?
+  paidAt           DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@map("invoice")
+}
+
+model UsageMeter {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  periodStart        DateTime
+  periodEnd          DateTime
+  contacts           Int          @default(0)
+  emailsSent         Int          @default(0)
+  campaignsCreated   Int          @default(0)
+  automationsActive  Int          @default(0)
+  teamMembers        Int          @default(0)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@unique([organizationId, periodStart])
+  @@index([organizationId, periodEnd])
+  @@map("usage_meter")
+}
+
+model ApiKey {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  keyPrefix      String
+  keyHash        String       @unique
+  permissions    Json
+  lastUsedAt     DateTime?
+  expiresAt      DateTime?
+  revokedAt      DateTime?
+  createdById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId, revokedAt])
+  @@index([keyPrefix])
+  @@map("api_key")
+}
+
+model OutboundWebhook {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name               String
+  url                String
+  secretEncrypted    String
+  events             Json
+  status             String       @default("active")
+  failureCount       Int          @default(0)
+  lastDeliveredAt    DateTime?
+  lastError          String?
+  createdById        String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  deliveries OutboundWebhookDelivery[]
+
+  @@index([organizationId, status])
+  @@map("outbound_webhook")
+}
+
+model OutboundWebhookDelivery {
+  id             String          @id @default(cuid())
+  organizationId String
+  webhookId      String
+  webhook        OutboundWebhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  eventType      String
+  payload        Json
+  status         String          @default("pending")
+  attempts       Int             @default(0)
+  responseCode   Int?
+  lastError      String?
+  nextRetryAt    DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([webhookId, createdAt])
+  @@index([organizationId, status, nextRetryAt])
+  @@map("outbound_webhook_delivery")
+}
+
+// =============================================================================
+// Audience domain (tenant-scoped)
+// =============================================================================
+
+enum ContactStatus {
+  subscribed
+  unsubscribed
+  bounced
+  cleaned
+  pending
+  complained
+  suppressed
+}
+
+enum ConsentStatus {
+  unknown
+  opted_in
+  opted_out
+  pending
+}
+
+enum ContactImportStatus {
+  pending
+  validating
+  processing
+  completed
+  failed
+  cancelled
+}
+
+model Contact {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  firstName      String?
+  lastName       String?
+  phone          String?
+  company        String?
+  address        String?
+  birthday       DateTime?
+  status         ContactStatus @default(subscribed)
+  consentStatus  ConsentStatus @default(unknown)
+  consentSource  String?
+  consentAt      DateTime?
+  source         String?
+  customFields   Json?
+  suppressed     Boolean       @default(false)
+  lastActivityAt DateTime?
+  subscribedAt   DateTime?
+  unsubscribedAt DateTime?
+  bouncedAt      DateTime?
+  complainedAt   DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  listMemberships ContactListMember[]
+  tagAssignments  ContactTag[]
+  notes           ContactNote[]
+  events          ContactEvent[]
+  consentEvents   ConsentEvent[]
+  automationEnrollments AutomationEnrollment[]
+  automationStepRuns AutomationStepRun[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId, status])
+  @@index([organizationId, consentStatus])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, lastActivityAt])
+  @@index([organizationId, suppressed])
+  @@index([organizationId, company])
+  @@map("contact")
+}
+
+model ContactList {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  members ContactListMember[]
+  imports ContactImport[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("contact_list")
+}
+
+model ContactListMember {
+  id        String      @id @default(cuid())
+  listId    String
+  list      ContactList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  contactId String
+  contact   Contact     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  addedAt   DateTime    @default(now())
+
+  @@unique([listId, contactId])
+  @@index([contactId])
+  @@index([listId, addedAt])
+  @@map("contact_list_member")
+}
+
+model Tag {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  color          String       @default("#16a34a")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  contacts ContactTag[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("tag")
+}
+
+model ContactTag {
+  id        String   @id @default(cuid())
+  contactId String
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tagId     String
+  tag       Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([contactId, tagId])
+  @@index([tagId])
+  @@map("contact_tag")
+}
+
+model Segment {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  rules          Json
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("segment")
+}
+
+model ContactNote {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  authorId       String?
+  body           String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId, contactId, createdAt])
+  @@map("contact_note")
+}
+
+model ContactEvent {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  type           String
+  title          String
+  description    String?
+  campaignId     String?
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, contactId, createdAt])
+  @@index([organizationId, type, createdAt])
+  @@map("contact_event")
+}
+
+model ConsentEvent {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  status         ConsentStatus
+  source         String?
+  ipAddress      String?
+  userAgent      String?
+  metadata       Json?
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, contactId, createdAt])
+  @@map("consent_event")
+}
+
+model ContactImport {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdById    String?
+  filename       String
+  filePath       String?
+  status         ContactImportStatus @default(pending)
+  totalRows      Int                 @default(0)
+  processedRows  Int                 @default(0)
+  createdCount   Int                 @default(0)
+  updatedCount   Int                 @default(0)
+  skippedCount   Int                 @default(0)
+  errorCount     Int                 @default(0)
+  duplicateCount Int                 @default(0)
+  invalidCount   Int                 @default(0)
+  mapping        Json?
+  options        Json?
+  preview        Json?
+  errorReport    Json?
+  summary        Json?
+  listId         String?
+  list           ContactList?        @relation(fields: [listId], references: [id], onDelete: SetNull)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  completedAt    DateTime?
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, status])
+  @@map("contact_import")
+}
+
+// =============================================================================
+// Campaigns & content (tenant-scoped)
+// =============================================================================
+
+enum CampaignStatus {
+  draft
+  scheduled
+  queued
+  sending
+  sent
+  paused
+  cancelled
+  failed
+}
+
+enum CampaignRecipientStatus {
+  queued
+  sending
+  sent
+  delivered
+  failed
+  bounced
+  complained
+  unsubscribed
+  skipped
+  cancelled
+}
+
+enum EmailProviderType {
+  development
+  smtp
+  ses
+}
+
+model Campaign {
+  id                 String         @id @default(cuid())
+  organizationId     String
+  organization       Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name               String
+  subject            String?
+  previewText        String?
+  fromName           String?
+  fromEmail          String?
+  replyToEmail       String?
+  status             CampaignStatus @default(draft)
+  templateId         String?
+  template           EmailTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  htmlContent        String?
+  textContent        String?
+  editorJson         Json?
+  audienceConfig     Json?
+  timezone           String         @default("UTC")
+  scheduledAt        DateTime?
+  confirmedAt        DateTime?
+  confirmedById      String?
+  sendStartedAt      DateTime?
+  sendCompletedAt    DateTime?
+  pausedAt           DateTime?
+  cancelledAt        DateTime?
+  sentAt             DateTime?
+  providerConfigId   String?
+  providerConfig     EmailProviderConfig? @relation(fields: [providerConfigId], references: [id], onDelete: SetNull)
+  sendGeneration     Int            @default(0)
+  recipientCount     Int            @default(0)
+  skippedCount       Int            @default(0)
+  queuedCount        Int            @default(0)
+  processedCount     Int            @default(0)
+  emailsSent         Int            @default(0)
+  emailsDelivered    Int            @default(0)
+  emailsFailed       Int            @default(0)
+  emailsOpened       Int            @default(0)
+  emailsClicked      Int            @default(0)
+  uniqueOpens        Int            @default(0)
+  uniqueClicks       Int            @default(0)
+  emailsBounced      Int            @default(0)
+  emailsSoftBounced  Int            @default(0)
+  emailsHardBounced  Int            @default(0)
+  emailsComplained   Int            @default(0)
+  emailsUnsubscribed Int            @default(0)
+  createdById        String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  recipients     CampaignRecipient[]
+  links          CampaignLink[]
+  trackingEvents EmailTrackingEvent[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, scheduledAt])
+  @@map("campaign")
+}
+
+model CampaignRecipient {
+  id                String                  @id @default(cuid())
+  organizationId    String
+  organization      Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaignId        String
+  campaign          Campaign                @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactId         String?
+  email             String
+  status            CampaignRecipientStatus @default(queued)
+  skipReason        String?
+  personalization   Json?
+  providerMessageId String?
+  idempotencyKey    String
+  attempts          Int                     @default(0)
+  lastError         String?
+  queuedAt          DateTime                @default(now())
+  sendingAt         DateTime?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  openedAt          DateTime?
+  clickedAt         DateTime?
+  openCount         Int                     @default(0)
+  clickCount        Int                     @default(0)
+  bounceType        String?
+  failedAt          DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  @@unique([campaignId, email])
+  @@unique([idempotencyKey])
+  @@index([organizationId, campaignId, status])
+  @@index([campaignId, status])
+  @@index([contactId])
+  @@map("campaign_recipient")
+}
+
+enum EmailTrackingEventType {
+  queued
+  sent
+  delivered
+  hard_bounce
+  soft_bounce
+  open
+  click
+  unsubscribe
+  complaint
+}
+
+model EmailTrackingEvent {
+  id             String                 @id @default(cuid())
+  organizationId String
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaignId     String?
+  campaign       Campaign?              @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  recipientId    String?
+  contactId      String?
+  type           EmailTrackingEventType
+  url            String?
+  linkId         String?
+  userAgent      String?
+  ipHash         String?
+  isUnique       Boolean                @default(false)
+  metadata       Json?
+  createdAt      DateTime               @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, type, createdAt])
+  @@index([campaignId, type, createdAt])
+  @@index([contactId, createdAt])
+  @@index([recipientId, type])
+  @@map("email_tracking_event")
+}
+
+model CampaignLink {
+  id             String     @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaignId     String
+  campaign       Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  url            String
+  totalClicks    Int        @default(0)
+  uniqueClicks   Int        @default(0)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([campaignId, url])
+  @@index([organizationId, campaignId])
+  @@map("campaign_link")
+}
+
+model EmailProviderConfig {
+  id               String            @id @default(cuid())
+  organizationId   String
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type             EmailProviderType
+  name             String
+  isDefault        Boolean           @default(false)
+  isActive         Boolean           @default(true)
+  config           Json?
+  secretsEncrypted String?
+  rateLimitPerSecond Int             @default(10)
+  dailyLimit       Int?
+  lastTestedAt     DateTime?
+  lastError        String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  campaigns Campaign[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, type])
+  @@map("email_provider_config")
+}
+
+model EmailOutbox {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaignId     String?
+  recipientId    String?
+  toEmail        String
+  subject        String
+  htmlContent    String?
+  textContent    String?
+  headers        Json?
+  providerType   EmailProviderType @default(development)
+  meta           Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([campaignId])
+  @@map("email_outbox")
+}
+
+enum EmailTemplateCategory {
+  newsletter
+  promotional
+  welcome
+  announcement
+  transactional
+  simple
+  custom
+}
+
+model EmailTemplate {
+  id             String                @id @default(cuid())
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  subject        String?
+  previewText    String?
+  htmlContent    String                @default("")
+  editorJson     Json?
+  thumbnailUrl   String?
+  category       EmailTemplateCategory @default(custom)
+  isSystem       Boolean               @default(false)
+  isArchived     Boolean               @default(false)
+  createdById    String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  campaigns Campaign[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, category])
+  @@index([organizationId, updatedAt])
+  @@map("email_template")
+}
+
+model MediaAsset {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  width          Int?
+  height         Int?
+  url            String
+  storageKey     String
+  storageProvider String      @default("local")
+  altText        String?
+  createdById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, storageKey])
+  @@index([organizationId, createdAt])
+  @@map("media_asset")
+}
+
+enum AutomationStatus {
+  draft
+  active
+  paused
+  archived
+  stopped
+}
+
+enum AutomationEnrollmentStatus {
+  active
+  waiting
+  completed
+  exited
+  failed
+  cancelled
+}
+
+enum AutomationStepRunStatus {
+  pending
+  running
+  waiting
+  completed
+  skipped
+  failed
+}
+
+model Automation {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  status         AutomationStatus @default(draft)
+  triggerType    String           @default("manual")
+  triggerConfig  Json?
+  workflowJson   Json?
+  publishedJson  Json?
+  version        Int              @default(1)
+  timezone       String           @default("UTC")
+  allowReentry   Boolean          @default(false)
+  exitOnUnsubscribe Boolean       @default(true)
+  maxStepsPerRun Int              @default(100)
+  enrolledCount  Int              @default(0)
+  activeCount    Int              @default(0)
+  completedCount Int              @default(0)
+  exitedCount    Int              @default(0)
+  failedCount    Int              @default(0)
+  emailsSent     Int              @default(0)
+  emailsOpened   Int              @default(0)
+  emailsClicked  Int              @default(0)
+  activatedAt    DateTime?
+  pausedAt       DateTime?
+  stoppedAt      DateTime?
+  createdById    String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  enrollments AutomationEnrollment[]
+  stepRuns    AutomationStepRun[]
+  versions    AutomationVersion[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, status])
+  @@index([organizationId, triggerType, status])
+  @@map("automation")
+}
+
+model AutomationVersion {
+  id             String     @id @default(cuid())
+  organizationId String
+  automationId   String
+  automation     Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  version        Int
+  workflowJson   Json
+  note           String?
+  createdById    String?
+  createdAt      DateTime   @default(now())
+
+  @@unique([automationId, version])
+  @@index([organizationId, automationId])
+  @@map("automation_version")
+}
+
+model AutomationEnrollment {
+  id             String                      @id @default(cuid())
+  organizationId String
+  organization   Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  automationId   String
+  automation     Automation                  @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        Contact                     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  status         AutomationEnrollmentStatus  @default(active)
+  workflowVersion Int                        @default(1)
+  currentNodeId  String?
+  triggerType    String
+  triggerKey     String
+  context        Json?
+  enrolledAt     DateTime                    @default(now())
+  waitingUntil   DateTime?
+  completedAt    DateTime?
+  exitedAt       DateTime?
+  failedAt       DateTime?
+  exitReason     String?
+  lastError      String?
+  stepsExecuted  Int                         @default(0)
+  emailsSent     Int                         @default(0)
+  updatedAt      DateTime                    @updatedAt
+
+  stepRuns AutomationStepRun[]
+
+  @@unique([automationId, contactId, triggerKey])
+  @@index([organizationId, automationId, status])
+  @@index([contactId, status])
+  @@index([status, waitingUntil])
+  @@map("automation_enrollment")
+}
+
+model AutomationStepRun {
+  id             String                  @id @default(cuid())
+  organizationId String
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  automationId   String
+  automation     Automation              @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  enrollmentId   String
+  enrollment     AutomationEnrollment    @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  contactId      String
+  contact        Contact                 @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  nodeId         String
+  nodeType       String
+  nodeKind       String
+  status         AutomationStepRunStatus @default(pending)
+  idempotencyKey String
+  input          Json?
+  output         Json?
+  errorMessage   String?
+  attempts       Int                     @default(0)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@unique([idempotencyKey])
+  @@index([enrollmentId, createdAt])
+  @@index([automationId, status])
+  @@index([organizationId, createdAt])
+  @@map("automation_step_run")
+}
+
+enum SignupFormStatus {
+  draft
+  published
+  archived
+}
+
+enum SignupFormType {
+  embedded
+  popup
+  inline
+  floating
+  landing_page
+}
+
+enum SignupFormSubmissionStatus {
+  pending_confirmation
+  completed
+  rejected
+  duplicate
+}
+
+enum LandingPageStatus {
+  draft
+  published
+  archived
+}
+
+model SignupForm {
+  id              String          @id @default(cuid())
+  organizationId  String
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name            String
+  status          SignupFormStatus @default(draft)
+  formType        SignupFormType  @default(embedded)
+  formJson        Json?
+  settings        Json?
+  /// @deprecated Prefer settings; retained for older seeds/clients
+  config          Json?
+  publishedAt     DateTime?
+  submissionCount Int             @default(0)
+  createdById     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  submissions  SignupFormSubmission[]
+  landingPages LandingPage[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, status])
+  @@index([organizationId, formType])
+  @@map("signup_form")
+}
+
+model SignupFormSubmission {
+  id                 String                     @id @default(cuid())
+  organizationId     String
+  organization       Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  formId             String
+  form               SignupForm                 @relation(fields: [formId], references: [id], onDelete: Cascade)
+  contactId          String?
+  email              String
+  payload            Json?
+  status             SignupFormSubmissionStatus @default(completed)
+  ipAddress          String?
+  userAgent          String?
+  honeypotTriggered  Boolean                    @default(false)
+  confirmationToken  String?                    @unique
+  confirmedAt        DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  @@index([organizationId, formId, createdAt])
+  @@index([formId, email])
+  @@index([organizationId, email])
+  @@map("signup_form_submission")
+}
+
+model LandingPage {
+  id              String            @id @default(cuid())
+  organizationId  String
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name            String
+  slug            String
+  status          LandingPageStatus @default(draft)
+  pageJson        Json?
+  htmlContent     String?
+  seoTitle        String?
+  metaDescription String?
+  ogImage         String?
+  signupFormId    String?
+  signupForm      SignupForm?       @relation(fields: [signupFormId], references: [id], onDelete: SetNull)
+  publishedAt     DateTime?
+  createdById     String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, status])
+  @@index([signupFormId])
+  @@map("landing_page")
+}
+
+model Integration {
+  id                    String       @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider              String
+  name                  String
+  status                String       @default("disconnected")
+  authType              String       @default("oauth")
+  config                Json?
+  credentialsEncrypted  String?
+  scopes                Json?
+  externalAccountId     String?
+  externalAccountLabel  String?
+  lastSyncAt            DateTime?
+  lastError             String?
+  connectedAt           DateTime?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  @@unique([organizationId, provider, name])
+  @@index([organizationId, provider])
+  @@index([organizationId, status])
+  @@map("integration")
+}
+
+// =============================================================================
+// Platform admin / compliance
+// =============================================================================
+
+model AbuseReport {
+  id             String        @id @default(cuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  contactId      String?
+  reporterEmail  String?
+  subject        String
+  details        String?
+  status         String        @default("open")
+  resolution     String?
+  createdById    String?
+  resolvedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([status, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("abuse_report")
+}
+
+// =============================================================================
+// Observability & audit
+// =============================================================================
+
+model AuditLog {
+  id             String        @id @default(cuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  userId         String?
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action         String
+  resourceType   String?
+  resourceId     String?
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([userId, createdAt])
+  @@map("audit_log")
+}
+
+model Activity {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type           String
+  title          String
+  description    String?
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("activity")
+}
