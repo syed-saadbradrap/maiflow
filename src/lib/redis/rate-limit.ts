@@ -1,4 +1,4 @@
-import { getRedis } from "@/lib/redis/client";
+import { getRedis, isRedisConfigured } from "@/lib/redis/client";
 import { RateLimitError } from "@/lib/errors";
 import { createLogger } from "@/lib/logger";
 
@@ -18,13 +18,23 @@ export type RateLimitResult = {
 
 /**
  * Fixed-window rate limiter backed by Redis.
- * Development/test fails open so local setups without Redis keep working.
- * Production fails closed to avoid unrestricted API/auth abuse when Redis is down.
+ * - If REDIS_URL is unset (common on first Vercel deploy): fail open.
+ * - If REDIS_URL is set and Redis is down in production: fail closed.
+ * - Local/dev without Redis: fail open.
  */
 export async function rateLimit(options: RateLimitOptions): Promise<RateLimitResult> {
   const { key, limit, windowSeconds } = options;
   const redisKey = `rl:${key}`;
-  const failClosed = process.env.NODE_ENV === "production";
+  const redisConfigured = isRedisConfigured();
+  const failClosed = process.env.NODE_ENV === "production" && redisConfigured;
+
+  if (!redisConfigured && process.env.VERCEL) {
+    return {
+      success: true,
+      remaining: limit,
+      resetAt: Date.now() + windowSeconds * 1000,
+    };
+  }
 
   try {
     const client = await getRedis();

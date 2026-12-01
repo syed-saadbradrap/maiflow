@@ -17,10 +17,29 @@ function slugify(input: string) {
     .slice(0, 48);
 }
 
+function resolveAuthBaseUrl() {
+  if (process.env.BETTER_AUTH_URL) return process.env.BETTER_AUTH_URL;
+  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  return "http://localhost:3000";
+}
+
+function resolveAuthSecret() {
+  const secret = process.env.BETTER_AUTH_SECRET?.trim();
+  if (secret && secret.length >= 32) return secret;
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return "mailflow-build-placeholder-secret-min-32-chars";
+  }
+  if (process.env.VERCEL) {
+    log.error("BETTER_AUTH_SECRET is missing — set it in Vercel Project Settings → Environment Variables");
+  }
+  return secret || "mailflow-dev-secret-change-me-32chars-min";
+}
+
 export const auth = betterAuth({
   appName: "MailFlow",
-  baseURL: process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL,
-  secret: process.env.BETTER_AUTH_SECRET,
+  baseURL: resolveAuthBaseUrl(),
+  secret: resolveAuthSecret(),
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),

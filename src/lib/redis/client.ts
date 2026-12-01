@@ -7,12 +7,18 @@ const globalForRedis = globalThis as unknown as {
   redis: Redis | undefined;
 };
 
+export function isRedisConfigured() {
+  return Boolean(process.env.REDIS_URL?.trim());
+}
+
 function createRedisClient() {
-  const url = process.env.REDIS_URL ?? "redis://localhost:6379";
+  const url = process.env.REDIS_URL?.trim() || "redis://localhost:6379";
   const client = new Redis(url, {
-    maxRetriesPerRequest: null,
+    maxRetriesPerRequest: 1,
     enableReadyCheck: true,
     lazyConnect: true,
+    connectTimeout: 1500,
+    retryStrategy: () => null,
   });
 
   client.on("error", (error) => {
@@ -29,6 +35,9 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 export async function getRedis(): Promise<Redis> {
+  if (!process.env.REDIS_URL?.trim() && process.env.VERCEL) {
+    throw new Error("REDIS_URL is not configured");
+  }
   if (redis.status === "wait") {
     await redis.connect();
   }
