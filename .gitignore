@@ -48,3 +48,6 @@ next-env.d.ts
 
 # local import uploads
 .data/
+
+.vercel
+.env*

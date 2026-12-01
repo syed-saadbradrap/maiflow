@@ -1,10 +1,9 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { getRedis, isRedisConfigured } from "@/lib/redis/client";
 
-export const dynamic = "force-dynamic";
-
 export async function GET() {
+  await connection();
   const checks: Record<string, "ok" | "error" | "skipped"> = {
     app: "ok",
     database: "error",
