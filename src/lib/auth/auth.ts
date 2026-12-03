@@ -18,10 +18,25 @@ function slugify(input: string) {
 }
 
 function resolveAuthBaseUrl() {
-  if (process.env.BETTER_AUTH_URL) return process.env.BETTER_AUTH_URL;
-  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
-  return "http://localhost:3000";
+  const fallback =
+    process.env.BETTER_AUTH_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+
+  // Vercel serves the same deployment on multiple hosts (project alias + *.vercel.app).
+  // Dynamic baseURL accepts those hosts instead of failing with "Invalid origin".
+  return {
+    allowedHosts: [
+      "localhost:*",
+      "127.0.0.1:*",
+      "mailflow-nine-khaki.vercel.app",
+      "mailflow-syed-8387s-projects.vercel.app",
+      "mailflow-*-syed-8387s-projects.vercel.app",
+      "mailflow-git-*-syed-8387s-projects.vercel.app",
+    ],
+    protocol: "https" as const,
+    fallback,
+  };
 }
 
 function resolveAuthSecret() {
@@ -93,7 +108,10 @@ export const auth = betterAuth({
       creatorRole: "owner",
       invitationExpiresIn: 60 * 60 * 48,
       sendInvitationEmail: async (data) => {
-        const baseUrl = process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+        const baseUrl =
+          process.env.BETTER_AUTH_URL ??
+          process.env.NEXT_PUBLIC_APP_URL ??
+          "https://mailflow-nine-khaki.vercel.app";
         const url = `${baseUrl}/accept-invitation?invitationId=${data.id}`;
         log.info(
           {
