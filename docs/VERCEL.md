@@ -8,7 +8,8 @@ In **Vercel → Project → Settings → Environment Variables** (Production + P
 
 | Variable | Example / notes |
 |---|---|
-| `DATABASE_URL` | Neon / Vercel Postgres connection string (`postgresql://...`) |
+| `DATABASE_URL` | Neon **pooled** URL (`…-pooler…` / `pgbouncer=true`). App sets `connection_limit=1` on Vercel. |
+| `DATABASE_URL_UNPOOLED` | Neon direct URL for `prisma migrate` (Marketplace usually injects this) |
 | `BETTER_AUTH_SECRET` | `openssl rand -base64 32` (≥32 chars) |
 | `BETTER_AUTH_URL` | `https://your-app.vercel.app` |
 | `NEXT_PUBLIC_APP_URL` | Same public URL as above |

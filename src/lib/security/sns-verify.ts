@@ -83,8 +83,7 @@ export async function verifySnsMessageSignature(rawBody: string) {
 
   const pem = await fetchSigningCertPem(message.SigningCertURL);
   // Ensure the cert parses (throws if corrupt)
-  // eslint-disable-next-line no-new
-  new X509Certificate(pem);
+  void new X509Certificate(pem);
 
   const verifier = createVerify("RSA-SHA1");
   verifier.update(buildCanonicalString(message), "utf8");
