@@ -7,17 +7,27 @@ const globalForRedis = globalThis as unknown as {
   redis: Redis | undefined;
 };
 
+function resolveRedisUrl() {
+  const url = process.env.REDIS_URL?.trim();
+  if (!url) return undefined;
+  // Vercel CLI can accidentally ship a local .env REDIS_URL; localhost is never valid there.
+  if (process.env.VERCEL && /localhost|127\.0\.0\.1/i.test(url)) {
+    return undefined;
+  }
+  return url;
+}
+
 export function isRedisConfigured() {
-  return Boolean(process.env.REDIS_URL?.trim());
+  return Boolean(resolveRedisUrl());
 }
 
 function createRedisClient() {
-  const url = process.env.REDIS_URL?.trim() || "redis://localhost:6379";
+  const url = resolveRedisUrl() || "redis://localhost:6379";
   const client = new Redis(url, {
     maxRetriesPerRequest: 1,
     enableReadyCheck: true,
     lazyConnect: true,
-    connectTimeout: 1500,
+    connectTimeout: process.env.VERCEL ? 8000 : 1500,
     retryStrategy: () => null,
   });
 
@@ -30,12 +40,11 @@ function createRedisClient() {
 
 export const redis = globalForRedis.redis ?? createRedisClient();
 
-if (process.env.NODE_ENV !== "production") {
-  globalForRedis.redis = redis;
-}
+// Reuse across hot reloads and warm serverless isolates.
+globalForRedis.redis = redis;
 
 export async function getRedis(): Promise<Redis> {
-  if (!process.env.REDIS_URL?.trim() && process.env.VERCEL) {
+  if (!resolveRedisUrl() && process.env.VERCEL) {
     throw new Error("REDIS_URL is not configured");
   }
   if (redis.status === "wait") {
