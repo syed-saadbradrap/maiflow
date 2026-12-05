@@ -26,7 +26,7 @@ function actionError(error: unknown) {
 }
 
 function revalidatePages(id?: string) {
-  revalidatePath("/landing-pages");
+  // Skip list path — client owns /landing-pages table state.
   if (id) {
     revalidatePath(`/landing-pages/${id}`);
     revalidatePath(`/landing-pages/${id}/edit`);

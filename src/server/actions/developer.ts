@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth/session";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import {
@@ -39,9 +38,7 @@ function actionError(error: unknown) {
 }
 
 function revalidateDeveloper() {
-  revalidatePath("/settings/api");
-  revalidatePath("/settings/webhooks");
-  revalidatePath("/integrations");
+  // Settings panels update local React state; skip path revalidation.
 }
 
 export async function listApiKeysAction() {

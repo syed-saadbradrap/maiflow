@@ -53,7 +53,6 @@ export async function inviteTeamMemberAction(raw: unknown) {
       email: input.email,
       role: input.role,
     });
-    revalidatePath("/settings/team");
     revalidatePath("/settings/audit");
     return { ok: true as const, invitation };
   } catch (error) {
@@ -69,7 +68,6 @@ export async function cancelTeamInvitationAction(invitationId: string) {
       actorUserId: workspace.session.user.id,
       invitationId,
     });
-    revalidatePath("/settings/team");
     revalidatePath("/settings/audit");
     return { ok: true as const };
   } catch (error) {
@@ -88,7 +86,6 @@ export async function updateTeamMemberRoleAction(raw: unknown) {
       memberId: input.memberId,
       role: input.role,
     });
-    revalidatePath("/settings/team");
     revalidatePath("/settings/audit");
     return { ok: true as const, member };
   } catch (error) {
@@ -105,7 +102,6 @@ export async function removeTeamMemberAction(memberId: string) {
       actorRole: workspace.membership.role,
       memberId,
     });
-    revalidatePath("/settings/team");
     revalidatePath("/settings/audit");
     return { ok: true as const };
   } catch (error) {

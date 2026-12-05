@@ -68,11 +68,10 @@ function actionError(error: unknown) {
 }
 
 function revalidateAudience() {
-  revalidatePath("/contacts");
-  revalidatePath("/lists");
-  revalidatePath("/tags");
-  revalidatePath("/segments");
-  revalidatePath("/audience");
+  // Do not revalidatePath list pages (/contacts, /lists, …) here.
+  // Those screens own UI in client state; revalidating remounts them with a
+  // stale RSC payload under Cache Components and hides the just-saved row
+  // until a hard browser refresh.
   revalidatePath("/dashboard");
 }
 

@@ -26,7 +26,7 @@ function actionError(error: unknown) {
 }
 
 function revalidateForms(id?: string) {
-  revalidatePath("/signup-forms");
+  // Skip list path — client owns /signup-forms table state.
   if (id) {
     revalidatePath(`/signup-forms/${id}`);
     revalidatePath(`/signup-forms/${id}/edit`);

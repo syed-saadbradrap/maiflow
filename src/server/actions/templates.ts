@@ -31,8 +31,7 @@ function actionError(error: unknown) {
 }
 
 function revalidateDesigner(paths: string[] = []) {
-  revalidatePath("/email-templates");
-  revalidatePath("/campaigns");
+  // Skip gallery/list paths — client owns those tables.
   for (const path of paths) revalidatePath(path);
 }
 

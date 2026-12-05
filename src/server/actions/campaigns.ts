@@ -46,10 +46,15 @@ function actionError(error: unknown) {
 }
 
 function revalidateCampaigns(campaignId?: string) {
-  revalidatePath("/campaigns");
+  // Avoid revalidatePath("/campaigns") — client list state gets wiped by remount.
   revalidatePath("/dashboard");
   revalidatePath("/settings");
-  if (campaignId) revalidatePath(`/campaigns/${campaignId}`);
+  if (campaignId) {
+    revalidatePath(`/campaigns/${campaignId}`);
+    revalidatePath(`/campaigns/${campaignId}/edit`);
+    revalidatePath(`/campaigns/${campaignId}/design`);
+    revalidatePath(`/campaigns/${campaignId}/report`);
+  }
 }
 
 export async function listCampaignsAction() {

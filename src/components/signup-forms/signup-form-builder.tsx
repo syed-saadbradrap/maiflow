@@ -54,6 +54,7 @@ export function SignupFormBuilder(props: {
     [props.initialDocument],
   );
   const [name, setName] = useState(props.name);
+  const [status, setStatus] = useState(props.status);
   const [doc, setDoc] = useState<SignupFormDocument>(
     initial || {
       version: 1,
@@ -111,6 +112,7 @@ export function SignupFormBuilder(props: {
           toast.error(published.message ?? "Publish failed");
           return;
         }
+        setStatus("published");
         toast.success("Saved and published");
       } else {
         toast.success("Draft saved");
@@ -140,7 +142,7 @@ export function SignupFormBuilder(props: {
           <Button disabled={pending} onClick={() => save(true)}>
             Save &amp; publish
           </Button>
-          {props.status === "published" ? (
+          {status === "published" ? (
             <Button
               variant="outline"
               disabled={pending}
@@ -148,7 +150,10 @@ export function SignupFormBuilder(props: {
                 startTransition(async () => {
                   const result = await unpublishSignupFormAction(props.formId);
                   if (!result.ok) toast.error(result.message ?? "Unpublish failed");
-                  else toast.success("Unpublished");
+                  else {
+                    setStatus("draft");
+                    toast.success("Unpublished");
+                  }
                 })
               }
             >

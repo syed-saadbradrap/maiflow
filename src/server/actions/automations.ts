@@ -35,7 +35,7 @@ function actionError(error: unknown) {
 }
 
 function revalidateAutomations(id?: string) {
-  revalidatePath("/automations");
+  // Skip /automations list — client owns that table state.
   revalidatePath("/dashboard");
   if (id) {
     revalidatePath(`/automations/${id}`);

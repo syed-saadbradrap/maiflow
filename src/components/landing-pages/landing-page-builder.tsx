@@ -49,6 +49,7 @@ export function LandingPageBuilder(props: {
 }) {
   const [name, setName] = useState(props.name);
   const [slug, setSlug] = useState(props.slug);
+  const [status, setStatus] = useState(props.status);
   const [seoTitle, setSeoTitle] = useState(props.seoTitle ?? "");
   const [metaDescription, setMetaDescription] = useState(props.metaDescription ?? "");
   const [ogImage, setOgImage] = useState(props.ogImage ?? "");
@@ -91,6 +92,7 @@ export function LandingPageBuilder(props: {
           toast.error(published.message ?? "Publish failed");
           return;
         }
+        setStatus("published");
         toast.success("Saved and published");
       } else {
         toast.success("Draft saved");
@@ -115,7 +117,7 @@ export function LandingPageBuilder(props: {
           <Button variant="outline" size="sm" onClick={() => setMobile(true)}>
             <Smartphone className="mr-1 h-4 w-4" /> Mobile
           </Button>
-          {props.status === "published" ? (
+          {status === "published" ? (
             <Button variant="outline" size="sm" asChild>
               <Link href={`/p/${props.orgSlug}/${slug}`} target="_blank">
                 View live
@@ -128,7 +130,7 @@ export function LandingPageBuilder(props: {
           <Button disabled={pending} onClick={() => save(true)}>
             Save &amp; publish
           </Button>
-          {props.status === "published" ? (
+          {status === "published" ? (
             <Button
               variant="outline"
               disabled={pending}
@@ -136,7 +138,10 @@ export function LandingPageBuilder(props: {
                 startTransition(async () => {
                   const result = await unpublishLandingPageAction(props.pageId);
                   if (!result.ok) toast.error(result.message ?? "Unpublish failed");
-                  else toast.success("Unpublished");
+                  else {
+                    setStatus("draft");
+                    toast.success("Unpublished");
+                  }
                 })
               }
             >

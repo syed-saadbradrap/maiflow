@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { requireRole, requireWorkspace } from "@/lib/auth/session";
 import { AppError, toErrorResponse } from "@/lib/errors";
 import {
@@ -82,7 +81,7 @@ export async function changePlanAction(raw: unknown) {
       planKey: input.planKey,
       interval: input.interval,
     });
-    revalidatePath("/settings/billing");
+    // Client billing panel owns UI; skip remounting revalidatePath.
     return { ok: true as const, result };
   } catch (error) {
     return actionError(error);
@@ -97,7 +96,7 @@ export async function cancelSubscriptionAction(immediately = false) {
       userId: workspace.session.user.id,
       immediately,
     });
-    revalidatePath("/settings/billing");
+    // Client billing panel owns UI; skip remounting revalidatePath.
     return { ok: true as const, billing };
   } catch (error) {
     return actionError(error);
@@ -111,7 +110,7 @@ export async function renewSubscriptionAction() {
       organizationId: workspace.organizationId,
       userId: workspace.session.user.id,
     });
-    revalidatePath("/settings/billing");
+    // Client billing panel owns UI; skip remounting revalidatePath.
     return { ok: true as const, billing };
   } catch (error) {
     return actionError(error);
@@ -128,7 +127,7 @@ export async function startTrialAction(raw: unknown) {
       planKey: input.planKey,
       days: input.days,
     });
-    revalidatePath("/settings/billing");
+    // Client billing panel owns UI; skip remounting revalidatePath.
     return { ok: true as const, billing };
   } catch (error) {
     return actionError(error);
@@ -139,7 +138,7 @@ export async function resetUsageAction() {
   try {
     const workspace = await requireRole(["owner", "admin"]);
     const usage = await resetMonthlyUsage(workspace.organizationId);
-    revalidatePath("/settings/billing");
+    // Client billing panel owns UI; skip remounting revalidatePath.
     return { ok: true as const, usage };
   } catch (error) {
     return actionError(error);
