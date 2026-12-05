@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { NotFoundError, ValidationError } from "@/lib/errors";
+import { detectImageMimeFromMagic } from "@/lib/security/image-magic";
 import { writeAuditLog } from "@/server/audit";
 import { deleteStoredObject, storeUpload } from "@/lib/storage";
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/lib/validations/email-designer";
@@ -27,17 +28,29 @@ export async function uploadAsset(params: {
   body: Buffer;
   altText?: string;
 }) {
-  if (!ALLOWED_IMAGE_TYPES.includes(params.mimeType as (typeof ALLOWED_IMAGE_TYPES)[number])) {
-    throw new ValidationError("Only JPEG, PNG, GIF, and WebP images are allowed");
-  }
   if (params.body.byteLength > MAX_IMAGE_BYTES) {
     throw new ValidationError("Image must be 5MB or smaller");
   }
 
+  // Trust magic bytes over client Content-Type (prevents spoofed uploads).
+  const detected = detectImageMimeFromMagic(params.body);
+  if (!ALLOWED_IMAGE_TYPES.includes(detected.mimeType)) {
+    throw new ValidationError("Only JPEG, PNG, GIF, and WebP images are allowed");
+  }
+  if (
+    params.mimeType &&
+    params.mimeType !== "application/octet-stream" &&
+    params.mimeType !== detected.mimeType
+  ) {
+    throw new ValidationError("Declared file type does not match file contents");
+  }
+
+  const mimeType = detected.mimeType;
+
   const stored = await storeUpload({
     organizationId: params.organizationId,
     fileName: params.fileName,
-    mimeType: params.mimeType,
+    mimeType,
     body: params.body,
   });
 
@@ -46,7 +59,7 @@ export async function uploadAsset(params: {
       organizationId: params.organizationId,
       createdById: params.userId,
       fileName: params.fileName,
-      mimeType: params.mimeType,
+      mimeType,
       sizeBytes: params.body.byteLength,
       url: stored.url,
       storageKey: stored.storageKey,

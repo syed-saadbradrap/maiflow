@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { sanitizePreviewHtml } from "@/lib/security/html-sanitize";
 import {
   Select,
   SelectContent,
@@ -365,7 +366,7 @@ export function CampaignDetail({
             <div
               className="prose prose-sm max-w-none text-slate-700"
               dangerouslySetInnerHTML={{
-                __html: campaign.htmlContent || "<p>No content</p>",
+                __html: sanitizePreviewHtml(campaign.htmlContent) || "<p>No content</p>",
               }}
             />
           </div>

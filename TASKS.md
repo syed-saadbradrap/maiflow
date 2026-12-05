@@ -130,13 +130,21 @@
 | Workspace audit service (filter/paginate/export) + `/settings/audit` UI | Completed |
 | Docs (`docs/WORKSPACE_RBAC.md`) + tests | Completed |
 
-## Remaining (post Phase 5 platform)
+## Remaining hardening (code)
 
-- Sanitize campaign/designer HTML previews (DOMPurify / CSP)
-- Full SNS signature certificate verification for SES webhooks
-- Redis + worker e2e suite (not only inline fallback)
-- Magic-byte validation for uploads
-- Complete provider OAuth exchanges once credentials exist
+| Task | Status |
+|---|---|
+| Sanitize campaign/designer HTML previews (DOMPurify) | Completed |
+| Full SNS signature certificate verification for SES webhooks | Completed |
+| Magic-byte validation for uploads | Completed |
+
+## Remaining (needs your credentials / infra — not fakeable in code)
+
+- Live Stripe checkout (`STRIPE_*` keys + Price IDs on plans)
+- Live SES/SMTP send (`ENABLE_EMAIL_SENDING=true` + verified domain DNS)
+- Hosted Redis + `npm run worker` process (schedules / automation waits)
+- Complete provider OAuth exchanges (Shopify/Woo/WP/Google app credentials)
+- Redis + worker e2e suite against a live queue
 - Nested column child visual editing refinements
 - Load testing at multi-million contact scale
 - Queue concurrency / SLO dashboards

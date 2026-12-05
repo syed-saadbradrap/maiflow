@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { createLogger } from "@/lib/logger";
+import { verifySnsMessageSignature } from "@/lib/security/sns-verify";
 import { recordBounceEvent, recordComplaintEvent } from "@/server/services/tracking";
 
 const log = createLogger("ses-events");
@@ -81,11 +82,16 @@ export async function applySesNotification(notification: SesBounceNotification) 
 }
 
 export async function handleSesSnsPayload(rawBody: string) {
-  const envelope = JSON.parse(rawBody) as {
-    Type?: string;
-    SubscribeURL?: string;
-    Message?: string;
-  };
+  // Cryptographic verification of SNS SigningCertURL + Signature (required in production).
+  // Set SES_SNS_SKIP_VERIFY=true only for local fixtures.
+  const skipVerify = process.env.SES_SNS_SKIP_VERIFY === "true";
+  const envelope = skipVerify
+    ? (JSON.parse(rawBody) as {
+        Type?: string;
+        SubscribeURL?: string;
+        Message?: string;
+      })
+    : await verifySnsMessageSignature(rawBody);
 
   if (envelope.Type === "SubscriptionConfirmation" && envelope.SubscribeURL) {
     // Auto-confirm only when explicitly enabled — operators should prefer confirming in AWS console.

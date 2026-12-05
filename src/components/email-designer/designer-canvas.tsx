@@ -18,6 +18,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Copy, GripVertical, Trash2 } from "lucide-react";
 import type { BlockType, EmailBlock, EmailDocument } from "@/lib/email-designer/types";
 import { BLOCK_LABELS } from "@/lib/email-designer/types";
+import { sanitizeRichTextHtml } from "@/lib/security/html-sanitize";
 import { cn } from "@/lib/utils/cn";
 
 function SortableBlock({
@@ -98,7 +99,12 @@ function BlockPreview({ block }: { block: EmailBlock }) {
     case "heading":
       return <div className="font-semibold">{block.content}</div>;
     case "text":
-      return <div className="line-clamp-3 text-slate-600" dangerouslySetInnerHTML={{ __html: block.content }} />;
+      return (
+        <div
+          className="line-clamp-3 text-slate-600"
+          dangerouslySetInnerHTML={{ __html: sanitizeRichTextHtml(block.content) }}
+        />
+      );
     case "button":
       return (
         <span className="inline-flex rounded bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white">
