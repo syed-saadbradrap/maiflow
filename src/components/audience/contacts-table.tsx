@@ -822,7 +822,15 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
       <AddContactDialog
         open={showAdd}
         onClose={() => setShowAdd(false)}
-        onCreated={() => fetchContacts(filters)}
+        onCreated={() => {
+          // Clear search/filters so the new contact is visible immediately
+          // (otherwise an active search can hide it until a full reload).
+          if (searchTimer.current) clearTimeout(searchTimer.current);
+          const next = { ...DEFAULT_FILTERS };
+          latestFiltersRef.current = next;
+          setFilters(next);
+          fetchContacts(next);
+        }}
         tags={tags}
         lists={lists}
       />
@@ -830,21 +838,27 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
         open={showDelete}
         onClose={() => setShowDelete(false)}
         contactIds={selected}
-        onDeleted={() => fetchContacts(filters)}
+        onDeleted={() => {
+          fetchContacts(latestFiltersRef.current);
+        }}
       />
       <BulkTagDialog
         open={showTag}
         onClose={() => setShowTag(false)}
         contactIds={selected}
         tags={tags}
-        onTagged={() => fetchContacts(filters)}
+        onTagged={() => {
+          fetchContacts(latestFiltersRef.current);
+        }}
       />
       <BulkListDialog
         open={showList}
         onClose={() => setShowList(false)}
         contactIds={selected}
         lists={lists}
-        onListed={() => fetchContacts(filters)}
+        onListed={() => {
+          fetchContacts(latestFiltersRef.current);
+        }}
       />
     </div>
   );
