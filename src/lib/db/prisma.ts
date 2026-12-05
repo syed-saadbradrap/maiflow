@@ -1,7 +1,9 @@
 import { PrismaClient } from "@prisma/client";
 
+type AppPrismaClient = ReturnType<typeof createPrismaClient>;
+
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
+  prisma: AppPrismaClient | undefined;
 };
 
 /**
@@ -41,11 +43,48 @@ export function buildPrismaDatasourceUrl(rawUrl = process.env.DATABASE_URL): str
   }
 }
 
+export function isTransientDbError(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const code = "code" in error ? String(error.code) : "";
+  const message = "message" in error ? String(error.message) : "";
+  return (
+    code === "P1001" ||
+    code === "P1017" ||
+    code === "P2024" ||
+    /timed out fetching a new connection/i.test(message) ||
+    /can't reach database server/i.test(message) ||
+    /connection reset|econnreset|etimedout|server closed the connection/i.test(message)
+  );
+}
+
+export async function withTransientDbRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (!isTransientDbError(error) || attempt === attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** (attempt - 1)));
+    }
+  }
+  throw lastError;
+}
+
 function createPrismaClient() {
   const datasourceUrl = buildPrismaDatasourceUrl();
-  return new PrismaClient({
+  const client = new PrismaClient({
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
     ...(datasourceUrl ? { datasources: { db: { url: datasourceUrl } } } : {}),
+  });
+
+  // Retry Neon cold-start / brief pooler blips without failing the whole request.
+  return client.$extends({
+    query: {
+      async $allOperations({ args, query }) {
+        return withTransientDbRetry(() => query(args));
+      },
+    },
   });
 }
 

@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { buildPrismaDatasourceUrl } from "@/lib/db/prisma";
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildPrismaDatasourceUrl,
+  isTransientDbError,
+  withTransientDbRetry,
+} from "@/lib/db/prisma";
 
 describe("buildPrismaDatasourceUrl", () => {
   it("adds serverless pool settings on Vercel/Neon", () => {
@@ -28,5 +32,24 @@ describe("buildPrismaDatasourceUrl", () => {
     } finally {
       if (previousVercel !== undefined) process.env.VERCEL = previousVercel;
     }
+  });
+});
+
+describe("transient db retry", () => {
+  it("detects Neon unreachable / pool timeout errors", () => {
+    expect(isTransientDbError({ code: "P1001", message: "Can't reach database server" })).toBe(true);
+    expect(isTransientDbError({ code: "P2024", message: "Timed out fetching a new connection" })).toBe(
+      true,
+    );
+    expect(isTransientDbError({ code: "P2002", message: "Unique constraint" })).toBe(false);
+  });
+
+  it("retries transient failures then succeeds", async () => {
+    const op = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "P1001", message: "Can't reach database server" })
+      .mockResolvedValueOnce("ok");
+    await expect(withTransientDbRetry(op, 3)).resolves.toBe("ok");
+    expect(op).toHaveBeenCalledTimes(2);
   });
 });
