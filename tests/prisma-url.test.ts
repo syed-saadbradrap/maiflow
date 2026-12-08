@@ -14,8 +14,8 @@ describe("buildPrismaDatasourceUrl", () => {
         "postgresql://user:pass@ep-x-pooler.c-15.us-east-1.aws.neon.tech/neondb?sslmode=require",
       );
       expect(url).toContain("pgbouncer=true");
-      expect(url).toContain("connection_limit=1");
-      expect(url).toContain("pool_timeout=20");
+      expect(url).toContain("connection_limit=5");
+      expect(url).toContain("pool_timeout=30");
       expect(url).toContain("connect_timeout=15");
     } finally {
       if (previousVercel === undefined) delete process.env.VERCEL;

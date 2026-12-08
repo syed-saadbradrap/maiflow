@@ -25,12 +25,13 @@ export function buildPrismaDatasourceUrl(rawUrl = process.env.DATABASE_URL): str
     }
 
     if (isServerless) {
-      // One connection per isolate; Neon pooler multiplexes upstream.
+      // Small per-isolate pool. Limit 1 starves parallel queries in one request (P2024).
+      // Neon pooler still multiplexes; keep this low to avoid exhausting the project.
       if (!url.searchParams.has("connection_limit")) {
-        url.searchParams.set("connection_limit", "1");
+        url.searchParams.set("connection_limit", "5");
       }
       if (!url.searchParams.has("pool_timeout")) {
-        url.searchParams.set("pool_timeout", "20");
+        url.searchParams.set("pool_timeout", "30");
       }
       if (!url.searchParams.has("connect_timeout")) {
         url.searchParams.set("connect_timeout", "15");

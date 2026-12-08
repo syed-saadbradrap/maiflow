@@ -336,6 +336,7 @@ export function TemplateImportWizard() {
             <iframe
               title="Template preview"
               className="min-h-[480px] w-full rounded-md bg-white"
+              sandbox=""
               srcDoc={sanitizePreviewHtml(previewHtml ?? "")}
             />
           </div>
