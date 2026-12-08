@@ -23,6 +23,39 @@ export async function requireSession() {
   return session;
 }
 
+/** Cached once per request — shared by layout + pages. */
+export const getCurrentUserFlags = cache(async (userId: string) => {
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: { suspendedAt: true, platformRole: true },
+  });
+});
+
+/** Cached membership list for chrome / workspace switcher. */
+export const listActiveMemberships = cache(async (userId: string) => {
+  const memberships = await prisma.member.findMany({
+    where: { userId },
+    select: {
+      id: true,
+      role: true,
+      organizationId: true,
+      createdAt: true,
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          logo: true,
+          status: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  return memberships.filter((membership) => membership.organization.status !== "suspended");
+});
+
 export type WorkspaceContext = {
   session: NonNullable<Awaited<ReturnType<typeof getSession>>>;
   organizationId: string;
@@ -41,29 +74,20 @@ export type WorkspaceContext = {
 /**
  * Resolves the active organization for the current session and verifies membership.
  * Tenant isolation starts here — never trust a client-supplied org id alone.
+ * Wrapped in React.cache so layout + page share one resolution per request.
  */
-export async function requireWorkspace(): Promise<WorkspaceContext> {
+export const requireWorkspace = cache(async (): Promise<WorkspaceContext> => {
   const session = await requireSession();
   const activeOrganizationId = session.session.activeOrganizationId;
 
-  const currentUser = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { suspendedAt: true },
-  });
+  const currentUser = await getCurrentUserFlags(session.user.id);
   if (currentUser?.suspendedAt) {
     throw new ForbiddenError("Your account is suspended");
   }
 
   if (!activeOrganizationId) {
-    const membership = await prisma.member.findFirst({
-      where: {
-        userId: session.user.id,
-        organization: { status: { not: "suspended" } },
-      },
-      include: { organization: true },
-      orderBy: { createdAt: "asc" },
-    });
-
+    const memberships = await listActiveMemberships(session.user.id);
+    const membership = memberships[0];
     if (!membership) {
       throw new ForbiddenError("No workspace membership found");
     }
@@ -89,22 +113,41 @@ export async function requireWorkspace(): Promise<WorkspaceContext> {
     };
   }
 
-  const membership = await prisma.member.findUnique({
-    where: {
-      organizationId_userId: {
-        organizationId: activeOrganizationId,
-        userId: session.user.id,
-      },
-    },
-    include: { organization: true },
-  });
+  const memberships = await listActiveMemberships(session.user.id);
+  const membership = memberships.find((row) => row.organizationId === activeOrganizationId);
 
   if (!membership) {
-    throw new ForbiddenError("You are not a member of this workspace");
-  }
-
-  if (membership.organization.status === "suspended") {
-    throw new ForbiddenError("This workspace is suspended");
+    // Active org missing from cached active list — fall back to a direct check (e.g. stale cookie).
+    const direct = await prisma.member.findUnique({
+      where: {
+        organizationId_userId: {
+          organizationId: activeOrganizationId,
+          userId: session.user.id,
+        },
+      },
+      select: {
+        id: true,
+        role: true,
+        organizationId: true,
+        organization: {
+          select: { id: true, name: true, slug: true, logo: true, status: true },
+        },
+      },
+    });
+    if (!direct || direct.organization.status === "suspended") {
+      throw new ForbiddenError("You are not a member of this workspace");
+    }
+    return {
+      session,
+      organizationId: direct.organizationId,
+      organization: {
+        id: direct.organization.id,
+        name: direct.organization.name,
+        slug: direct.organization.slug,
+        logo: direct.organization.logo,
+      },
+      membership: { id: direct.id, role: direct.role },
+    };
   }
 
   return {
@@ -121,7 +164,7 @@ export async function requireWorkspace(): Promise<WorkspaceContext> {
       role: membership.role,
     },
   };
-}
+});
 
 export async function requireRole(roles: Array<"owner" | "admin" | "member">) {
   const workspace = await requireWorkspace();

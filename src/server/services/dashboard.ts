@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { rate } from "@/lib/utils/format";
 
@@ -11,6 +12,7 @@ export async function getDashboardMetrics(organizationId: string) {
     listCount,
     templateCount,
     settings,
+    growth,
   ] = await Promise.all([
     prisma.contact.count({ where: { organizationId } }),
     prisma.campaign.count({ where: { organizationId } }),
@@ -27,7 +29,8 @@ export async function getDashboardMetrics(organizationId: string) {
     }),
     prisma.campaign.findMany({
       where: { organizationId },
-      orderBy: { updatedAt: "desc" },
+      // createdAt already indexed; avoids slow updatedAt sort on large tenants.
+      orderBy: { createdAt: "desc" },
       take: 5,
       select: {
         id: true,
@@ -43,10 +46,21 @@ export async function getDashboardMetrics(organizationId: string) {
       where: { organizationId },
       orderBy: { createdAt: "desc" },
       take: 8,
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        description: true,
+        createdAt: true,
+      },
     }),
     prisma.contactList.count({ where: { organizationId } }),
     prisma.emailTemplate.count({ where: { organizationId } }),
-    prisma.organizationSettings.findUnique({ where: { organizationId } }),
+    prisma.organizationSettings.findUnique({
+      where: { organizationId },
+      select: { fromEmail: true },
+    }),
+    getAudienceGrowth(organizationId),
   ]);
 
   const emailsSent = campaignAgg._sum.emailsSent ?? 0;
@@ -55,8 +69,6 @@ export async function getDashboardMetrics(organizationId: string) {
   const emailsClicked = campaignAgg._sum.emailsClicked ?? 0;
   const emailsBounced = campaignAgg._sum.emailsBounced ?? 0;
   const emailsUnsubscribed = campaignAgg._sum.emailsUnsubscribed ?? 0;
-
-  const growth = await getAudienceGrowth(organizationId);
 
   return {
     totals: {
@@ -112,33 +124,32 @@ async function getAudienceGrowth(organizationId: string) {
   since.setDate(since.getDate() - 6);
   since.setHours(0, 0, 0, 0);
 
-  const contacts = await prisma.contact.findMany({
-    where: {
-      organizationId,
-      createdAt: { gte: since },
-    },
-    select: { createdAt: true },
-    orderBy: { createdAt: "asc" },
-  });
+  const rows = await prisma.$queryRaw<Array<{ day: Date; count: bigint }>>(Prisma.sql`
+    SELECT date_trunc('day', "createdAt") AS day, COUNT(*)::bigint AS count
+    FROM "contact"
+    WHERE "organizationId" = ${organizationId}
+      AND "createdAt" >= ${since}
+    GROUP BY 1
+    ORDER BY 1 ASC
+  `);
 
-  const days: Array<{ label: string; contacts: number; key: string }> = [];
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const key = new Date(row.day).toISOString().slice(0, 10);
+    counts.set(key, Number(row.count));
+  }
+
+  const days: Array<{ label: string; contacts: number }> = [];
   for (let i = 6; i >= 0; i -= 1) {
     const date = new Date();
     date.setDate(date.getDate() - i);
     date.setHours(0, 0, 0, 0);
     const key = date.toISOString().slice(0, 10);
     days.push({
-      key,
       label: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-      contacts: 0,
+      contacts: counts.get(key) ?? 0,
     });
   }
 
-  for (const contact of contacts) {
-    const key = contact.createdAt.toISOString().slice(0, 10);
-    const bucket = days.find((day) => day.key === key);
-    if (bucket) bucket.contacts += 1;
-  }
-
-  return days.map(({ label, contacts: count }) => ({ label, contacts: count }));
+  return days;
 }

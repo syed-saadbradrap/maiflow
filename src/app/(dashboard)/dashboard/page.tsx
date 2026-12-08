@@ -8,7 +8,7 @@ import {
   Eye,
 } from "lucide-react";
 import { ActivityFeed } from "@/components/dashboard/activity-feed";
-import { AudienceGrowthChart } from "@/components/dashboard/audience-growth-chart";
+import { AudienceGrowthChartLazy } from "@/components/dashboard/audience-growth-chart-lazy";
 import { GettingStartedChecklist } from "@/components/dashboard/getting-started";
 import { RecentCampaigns } from "@/components/dashboard/recent-campaigns";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -69,7 +69,7 @@ async function DashboardMetrics() {
 
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="xl:col-span-2">
-          <AudienceGrowthChart data={metrics.growth} isDemo={isDemoData} />
+          <AudienceGrowthChartLazy data={metrics.growth} isDemo={isDemoData} />
         </div>
         <GettingStartedChecklist items={metrics.checklist} />
       </div>

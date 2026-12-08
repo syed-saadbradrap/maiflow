@@ -62,8 +62,39 @@ export function LandingPageBuilder(props: {
   const [selectedId, setSelectedId] = useState<string | null>(doc.blocks[0]?.id ?? null);
   const [mobile, setMobile] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [uploading, setUploading] = useState(false);
 
   const selected = doc.blocks.find((block) => block.id === selectedId) ?? null;
+
+  async function uploadImage(file: File, target: "block" | "og") {
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const response = await fetch("/api/assets/upload", { method: "POST", body: form });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        toast.error(payload?.error?.message || "Upload failed");
+        return;
+      }
+      const url = String(payload.data.url);
+      if (target === "og") {
+        setOgImage(url);
+      } else if (selectedId) {
+        setDoc((prev) => ({
+          ...prev,
+          blocks: prev.blocks.map((block) =>
+            block.id === selectedId && "src" in block
+              ? { ...block, src: url, alt: payload.data.fileName || block.alt }
+              : block,
+          ),
+        }));
+      }
+      toast.success("Image uploaded");
+    } finally {
+      setUploading(false);
+    }
+  }
   const selectedForm = useMemo(
     () => props.forms.find((form) => form.id === signupFormId) ?? null,
     [props.forms, signupFormId],
@@ -256,7 +287,26 @@ export function LandingPageBuilder(props: {
               onChange={(e) => setMetaDescription(e.target.value)}
               placeholder="Meta description"
             />
-            <Input value={ogImage} onChange={(e) => setOgImage(e.target.value)} placeholder="Social image URL" />
+            {ogImage ? (
+              <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={ogImage} alt="Social preview" className="max-h-28 w-full object-contain" />
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-500">
+                No social image yet
+              </p>
+            )}
+            <Input
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              disabled={uploading || pending}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void uploadImage(file, "og");
+                e.currentTarget.value = "";
+              }}
+            />
           </div>
 
           <div className="space-y-2 border-t border-slate-100 pt-3">
@@ -322,18 +372,46 @@ export function LandingPageBuilder(props: {
                 />
               ) : null}
               {"src" in selected ? (
-                <Input
-                  value={String(selected.src)}
-                  onChange={(e) =>
-                    setDoc((prev) => ({
-                      ...prev,
-                      blocks: prev.blocks.map((block) =>
-                        block.id === selected.id ? { ...block, src: e.target.value } : block,
-                      ),
-                    }))
-                  }
-                  placeholder="Image URL"
-                />
+                <div className="space-y-2">
+                  {selected.src ? (
+                    <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={String(selected.src)}
+                        alt={String(("alt" in selected && selected.alt) || "Block image")}
+                        className="max-h-36 w-full object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <p className="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-500">
+                      Upload an image for this block
+                    </p>
+                  )}
+                  <Input
+                    type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    disabled={uploading || pending}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void uploadImage(file, "block");
+                      e.currentTarget.value = "";
+                    }}
+                  />
+                  {"alt" in selected ? (
+                    <Input
+                      value={String(selected.alt ?? "")}
+                      onChange={(e) =>
+                        setDoc((prev) => ({
+                          ...prev,
+                          blocks: prev.blocks.map((block) =>
+                            block.id === selected.id ? { ...block, alt: e.target.value } : block,
+                          ),
+                        }))
+                      }
+                      placeholder="Alt text"
+                    />
+                  ) : null}
+                </div>
               ) : null}
               {"heading" in selected ? (
                 <Input

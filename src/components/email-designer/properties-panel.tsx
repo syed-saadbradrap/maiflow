@@ -395,8 +395,28 @@ function ImageFields({
 }) {
   return (
     <div className="space-y-3">
-      <Field label="Image URL">
-        <Input value={src} onChange={(e) => onChange({ src: e.target.value })} />
+      <Field label="Image">
+        {src ? (
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt={alt || "Selected image"} className="max-h-40 w-full object-contain" />
+          </div>
+        ) : (
+          <p className="rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-xs text-slate-500">
+            No image yet — upload a file below
+          </p>
+        )}
+      </Field>
+      <Field label="Upload image">
+        <Input
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void onUpload(file);
+            e.currentTarget.value = "";
+          }}
+        />
       </Field>
       <Field label="Alt text">
         <Input value={alt} onChange={(e) => onChange({ alt: e.target.value })} />
@@ -410,31 +430,23 @@ function ImageFields({
           />
         </Field>
       ) : null}
-      <Field label="Upload">
-        <Input
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void onUpload(file);
-          }}
-        />
-      </Field>
       {assets.length ? (
-        <div className="grid grid-cols-3 gap-2">
-          {assets.slice(0, 9).map((asset) => (
-            <button
-              key={asset.id}
-              type="button"
-              className="overflow-hidden rounded border border-slate-200"
-              onClick={() => onChange({ src: asset.url, alt: asset.fileName })}
-              title={asset.fileName}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={asset.url} alt={asset.fileName} className="h-16 w-full object-cover" />
-            </button>
-          ))}
-        </div>
+        <Field label="Or pick from library">
+          <div className="grid grid-cols-3 gap-2">
+            {assets.slice(0, 9).map((asset) => (
+              <button
+                key={asset.id}
+                type="button"
+                className="overflow-hidden rounded border border-slate-200"
+                onClick={() => onChange({ src: asset.url, alt: asset.fileName })}
+                title={asset.fileName}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={asset.url} alt={asset.fileName} className="h-16 w-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </Field>
       ) : null}
     </div>
   );
