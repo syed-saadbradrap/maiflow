@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireWorkspace } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { requireWorkspace, requireWorkspacePermission } from "@/lib/auth/session";
+import { AppError, toErrorResponse, ValidationError } from "@/lib/errors";
 import {
   designSaveSchema,
   templateInputSchema,
@@ -19,8 +19,13 @@ import {
   listTemplates,
   updateTemplate,
 } from "@/server/services/templates";
+import {
+  importTemplatesFromUploads,
+  previewTemplateImports,
+} from "@/server/services/template-import";
 import { deleteAsset, listAssets } from "@/server/services/assets";
 import { saveCampaignDesign, sendTestEmail, getCampaign } from "@/server/services/campaigns";
+import { z } from "zod";
 
 function actionError(error: unknown) {
   if (error instanceof AppError) {
@@ -267,6 +272,82 @@ export async function createBlankTemplateAction(name?: string) {
       }),
     });
     revalidateDesigner([`/email-templates/${data.id}/edit`]);
+    return { ok: true as const, data };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+const templateImportSelectionSchema = z.array(
+  z.object({
+    key: z.string().min(1),
+    name: z.string().trim().min(1).max(160),
+    subject: z.string().trim().max(200).nullable().optional(),
+    previewText: z.string().trim().max(250).nullable().optional(),
+    category: z
+      .enum([
+        "newsletter",
+        "promotional",
+        "welcome",
+        "announcement",
+        "transactional",
+        "simple",
+        "custom",
+      ])
+      .optional()
+      .nullable(),
+    selected: z.boolean(),
+  }),
+);
+
+async function readTemplateImportFiles(formData: FormData) {
+  const files = formData
+    .getAll("files")
+    .filter((value): value is File => typeof File !== "undefined" && value instanceof File);
+
+  if (files.length === 0) {
+    throw new ValidationError("Choose one or more .html / .htm / .zip files");
+  }
+
+  const binaries = [];
+  for (const file of files) {
+    const body = Buffer.from(await file.arrayBuffer());
+    binaries.push({
+      fileName: file.name || "template.html",
+      mimeType: file.type || "application/octet-stream",
+      body,
+    });
+  }
+  return binaries;
+}
+
+export async function previewTemplateImportAction(formData: FormData) {
+  try {
+    await requireWorkspacePermission("templates:write");
+    const files = await readTemplateImportFiles(formData);
+    const data = await previewTemplateImports(files);
+    return { ok: true as const, data };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function confirmTemplateImportAction(formData: FormData) {
+  try {
+    const workspace = await requireWorkspacePermission("templates:write");
+    const files = await readTemplateImportFiles(formData);
+    const rawSelections = formData.get("selections");
+    if (typeof rawSelections !== "string") {
+      throw new ValidationError("Import selections are missing");
+    }
+    const selections = templateImportSelectionSchema.parse(JSON.parse(rawSelections));
+    const data = await importTemplatesFromUploads({
+      organizationId: workspace.organizationId,
+      userId: workspace.session.user.id,
+      files,
+      selections,
+    });
+    revalidateDesigner([]);
     return { ok: true as const, data };
   } catch (error) {
     return actionError(error);

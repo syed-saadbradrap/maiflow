@@ -138,6 +138,7 @@
 | Full SNS signature certificate verification for SES webhooks | Completed |
 | Magic-byte validation for uploads | Completed |
 | Neon/Vercel Prisma pool tuning + transient DB retry | Completed |
+| Mailchimp-style HTML/ZIP bulk template import | Completed |
 
 ## Remaining (needs your credentials / infra — not fakeable in code)
 

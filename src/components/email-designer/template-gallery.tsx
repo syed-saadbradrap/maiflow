@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, Eye, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -104,10 +104,18 @@ export function TemplateGallery({ templates }: { templates: TemplateListItem[] }
             Gallery of reusable designs for campaigns. Open the visual editor to customize.
           </p>
         </div>
-        <Button disabled={pending} onClick={createBlank}>
-          <Plus className="mr-2 h-4 w-4" />
-          Blank template
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/email-templates/import">
+              <Upload className="mr-2 h-4 w-4" />
+              Import templates
+            </Link>
+          </Button>
+          <Button disabled={pending} onClick={createBlank}>
+            <Plus className="mr-2 h-4 w-4" />
+            Blank template
+          </Button>
+        </div>
       </div>
 
       <section className="space-y-3">

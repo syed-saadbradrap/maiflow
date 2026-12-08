@@ -57,6 +57,7 @@
     "ioredis": "^6.1.0",
     "isomorphic-dompurify": "^4.10.0",
     "jose": "^6.2.19",
+    "jszip": "^3.10.2",
     "lucide-react": "^1.84.0",
     "nanoid": "^6.0.2",
     "next": "16.4.6",
