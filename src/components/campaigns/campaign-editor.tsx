@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
@@ -151,6 +151,25 @@ export function CampaignEditor({
     setError(null);
     startTransition(async () => {
       const payload = buildPayload();
+      // Visual designer needs a draft id — fill temporary name/subject if blank.
+      if (redirectToDesign) {
+        if (!payload.name.trim()) {
+          payload.name = "Untitled campaign";
+          setName(payload.name);
+        }
+        if (!payload.subject.trim()) {
+          payload.subject = "Untitled subject";
+          setSubject(payload.subject);
+        }
+        if (!payload.fromName.trim()) {
+          payload.fromName = defaults.fromName || "MailFlow";
+          setFromName(payload.fromName);
+        }
+        if (!payload.fromEmail.trim()) {
+          payload.fromEmail = defaults.fromEmail || "noreply@example.com";
+          setFromEmail(payload.fromEmail);
+        }
+      }
       const result =
         mode === "edit" && campaignId
           ? await updateCampaignAction(campaignId, payload)
@@ -396,8 +415,9 @@ export function CampaignEditor({
                     <div className="space-y-1">
                       <p className="text-sm font-semibold text-slate-900">Visual email designer</p>
                       <p className="max-w-xl text-xs leading-relaxed text-slate-600">
-                        Edit with blocks on the left, canvas in the center, and block properties on
-                        the right. Saving here keeps your HTML tab in sync.
+                        Click the button to open the drag-and-drop editor. Add Heading, Text, Image,
+                        Button blocks on the left — edit them on the right. Your HTML tab stays in
+                        sync after you save.
                       </p>
                     </div>
                     {campaignId ? (
@@ -411,11 +431,11 @@ export function CampaignEditor({
                       <Button
                         size="lg"
                         className="shrink-0"
-                        disabled={pending || !name.trim() || !subject.trim()}
+                        disabled={pending}
                         onClick={() => save({ redirectToDesign: true })}
                       >
                         <PanelsTopLeft className="mr-2 h-4 w-4" />
-                        Save &amp; open visual designer
+                        {pending ? "Opening…" : "Open visual editor"}
                       </Button>
                     )}
                   </div>
