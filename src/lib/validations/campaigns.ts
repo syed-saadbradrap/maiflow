@@ -23,6 +23,7 @@ export const campaignInputSchema = z.object({
   timezone: z.string().trim().min(1).max(64).default("UTC"),
   scheduledAt: z.string().datetime({ offset: true }).optional().nullable(),
   providerConfigId: z.string().optional().nullable(),
+  brandId: z.string().optional().nullable(),
 });
 
 export const campaignUpdateSchema = campaignInputSchema.partial();

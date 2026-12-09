@@ -35,12 +35,21 @@ type AudienceEstimate = {
   excluded: Record<string, number>;
 };
 
+type BrandOption = {
+  id: string;
+  name: string;
+  fromName: string;
+  fromEmail: string;
+  replyToEmail: string | null;
+};
+
 type CampaignEditorProps = {
   mode: "create" | "edit";
   campaignId?: string;
   lists: Option[];
   tags: Option[];
   segments: Option[];
+  brands: BrandOption[];
   providers: Array<{ id: string; name: string; type: string }>;
   defaults: {
     fromName: string;
@@ -55,6 +64,7 @@ type CampaignEditorProps = {
     fromName: string;
     fromEmail: string;
     replyToEmail: string;
+    brandId: string | null;
     htmlContent: string;
     textContent: string;
     timezone: string;
@@ -89,6 +99,7 @@ export function CampaignEditor({
   lists,
   tags,
   segments,
+  brands,
   providers,
   defaults,
   initial,
@@ -115,6 +126,16 @@ export function CampaignEditor({
   const [audienceConfig, setAudienceConfig] = useState<AudienceConfig>(
     initial?.audienceConfig ?? emptyAudience(),
   );
+  const [brandId, setBrandId] = useState(initial?.brandId ?? brands[0]?.id ?? "");
+
+  function applyBrand(nextId: string) {
+    setBrandId(nextId);
+    const brand = brands.find((b) => b.id === nextId);
+    if (!brand) return;
+    setFromName(brand.fromName);
+    setFromEmail(brand.fromEmail);
+    setReplyToEmail(brand.replyToEmail ?? brand.fromEmail);
+  }
 
   const audienceSummary = useMemo(() => {
     const parts: string[] = [];
@@ -138,6 +159,7 @@ export function CampaignEditor({
       fromName,
       fromEmail,
       replyToEmail: replyToEmail || null,
+      brandId: brandId || null,
       htmlContent,
       textContent: textContent || null,
       audienceConfig,
@@ -293,6 +315,30 @@ export function CampaignEditor({
           <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-sm font-semibold text-slate-900">Sender</h2>
             <div className="grid gap-4 sm:grid-cols-2">
+              {brands.length > 0 ? (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Sending as brand</Label>
+                  <Select value={brandId || undefined} onValueChange={applyBrand}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a brand" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {brands.map((brand) => (
+                        <SelectItem key={brand.id} value={brand.id}>
+                          {brand.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-slate-500">
+                    Choosing a brand fills sender fields below. Manage brands in{" "}
+                    <Link href="/settings/brands" className="text-emerald-700 hover:underline">
+                      Settings → Brands
+                    </Link>
+                    .
+                  </p>
+                </div>
+              ) : null}
               <div className="space-y-1.5">
                 <Label htmlFor="from-name">
                   Sender name <span className="text-red-500">*</span>

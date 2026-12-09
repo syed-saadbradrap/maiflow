@@ -7,6 +7,7 @@ import { listLists } from "@/server/services/lists";
 import { listTags } from "@/server/services/tags";
 import { listSegments } from "@/server/services/segments";
 import { ensureDevelopmentProvider, listEmailProviders } from "@/server/services/email-providers";
+import { ensureDefaultBrandFromSettings, listBrands } from "@/server/services/brands";
 import { CampaignEditor } from "@/components/campaigns/campaign-editor";
 import type { AudienceConfig } from "@/lib/validations/campaigns";
 
@@ -25,6 +26,7 @@ function defaultAudience(): AudienceConfig {
 async function EditCampaignContent({ campaignId }: { campaignId: string }) {
   const workspace = await requireWorkspace();
   await ensureDevelopmentProvider(workspace.organizationId);
+  await ensureDefaultBrandFromSettings(workspace.organizationId);
 
   let campaign;
   try {
@@ -37,10 +39,11 @@ async function EditCampaignContent({ campaignId }: { campaignId: string }) {
     notFound();
   }
 
-  const [lists, tags, segments, providers, settings] = await Promise.all([
+  const [lists, tags, segments, brands, providers, settings] = await Promise.all([
     listLists(workspace.organizationId),
     listTags(workspace.organizationId),
     listSegments(workspace.organizationId),
+    listBrands(workspace.organizationId),
     listEmailProviders(workspace.organizationId),
     prisma.organizationSettings.findUnique({
       where: { organizationId: workspace.organizationId },
@@ -59,6 +62,13 @@ async function EditCampaignContent({ campaignId }: { campaignId: string }) {
       lists={lists.map((l) => ({ id: l.id, name: l.name }))}
       tags={tags.map((t) => ({ id: t.id, name: t.name }))}
       segments={segments.map((s) => ({ id: s.id, name: s.name }))}
+      brands={brands.map((b) => ({
+        id: b.id,
+        name: b.name,
+        fromName: b.fromName,
+        fromEmail: b.fromEmail,
+        replyToEmail: b.replyToEmail,
+      }))}
       providers={providers.map((p) => ({ id: p.id, name: p.name, type: p.type }))}
       defaults={{
         fromName: settings?.fromName ?? "",
@@ -73,6 +83,7 @@ async function EditCampaignContent({ campaignId }: { campaignId: string }) {
         fromName: campaign.fromName ?? settings?.fromName ?? "",
         fromEmail: campaign.fromEmail ?? settings?.fromEmail ?? "",
         replyToEmail: campaign.replyToEmail ?? settings?.replyToEmail ?? "",
+        brandId: campaign.brandId,
         htmlContent: campaign.htmlContent ?? "",
         textContent: campaign.textContent ?? "",
         timezone: campaign.timezone,

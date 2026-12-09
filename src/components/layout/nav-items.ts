@@ -18,6 +18,7 @@ import {
   Webhook,
   UserPlus,
   ScrollText,
+  Store,
   type LucideIcon,
 } from "lucide-react";
 
@@ -48,5 +49,6 @@ export const navItems: NavItem[] = [
   { title: "Billing", href: "/settings/billing", icon: CreditCard, group: "Account" },
   { title: "API Keys", href: "/settings/api", icon: KeyRound, group: "Account" },
   { title: "Webhooks", href: "/settings/webhooks", icon: Webhook, group: "Account" },
+  { title: "Brands", href: "/settings/brands", icon: Store, group: "Account" },
   { title: "Settings", href: "/settings", icon: Settings, group: "Account" },
 ];

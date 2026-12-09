@@ -84,6 +84,7 @@ export async function createCampaign(params: {
       scheduledAt: params.input.scheduledAt ? new Date(params.input.scheduledAt) : null,
       status: params.input.scheduledAt ? "scheduled" : "draft",
       providerConfigId: params.input.providerConfigId || null,
+      brandId: params.input.brandId || null,
     },
   });
 
@@ -147,6 +148,8 @@ export async function updateCampaign(params: {
         params.input.providerConfigId === undefined
           ? undefined
           : params.input.providerConfigId || null,
+      brandId:
+        params.input.brandId === undefined ? undefined : params.input.brandId || null,
       ...(params.input.scheduledAt !== undefined
         ? {
             status: (params.input.scheduledAt ? "scheduled" : "draft") as CampaignStatus,

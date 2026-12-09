@@ -77,6 +77,9 @@ export default async function SettingsPage() {
           <a className="text-emerald-700 hover:underline" href="/settings/webhooks">
             Webhooks
           </a>
+          <a className="text-emerald-700 hover:underline" href="/settings/brands">
+            Brands
+          </a>
           <a className="text-emerald-700 hover:underline" href="/integrations">
             Integrations
           </a>

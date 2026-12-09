@@ -126,6 +126,7 @@ model Organization {
   contacts      Contact[]
   lists         ContactList[]
   tags          Tag[]
+  brands        Brand[]
   segments      Segment[]
   contactNotes  ContactNote[]
   contactEvents ContactEvent[]
@@ -655,10 +656,33 @@ enum EmailProviderType {
   ses
 }
 
+model Brand {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  fromName       String
+  fromEmail      String
+  replyToEmail   String?
+  companyName    String?
+  mailingAddress String?
+  isDefault      Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  campaigns Campaign[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("brand")
+}
+
 model Campaign {
   id                 String         @id @default(cuid())
   organizationId     String
   organization       Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brandId            String?
+  brand              Brand?         @relation(fields: [brandId], references: [id], onDelete: SetNull)
   name               String
   subject            String?
   previewText        String?
@@ -711,6 +735,7 @@ model Campaign {
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
   @@index([organizationId, scheduledAt])
+  @@index([brandId])
   @@map("campaign")
 }
 
