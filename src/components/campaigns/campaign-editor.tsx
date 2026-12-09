@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { LayoutTemplate, Code2, PanelsTopLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { sanitizePreviewHtml } from "@/lib/security/html-sanitize";
 import type { AudienceConfig } from "@/lib/validations/campaigns";
 import {
   createCampaignAction,
@@ -143,7 +146,8 @@ export function CampaignEditor({
     };
   }
 
-  function save(redirectToDetail = false) {
+  function save(options: { redirectToDetail?: boolean; redirectToDesign?: boolean } = {}) {
+    const { redirectToDetail = false, redirectToDesign = false } = options;
     setError(null);
     startTransition(async () => {
       const payload = buildPayload();
@@ -159,7 +163,9 @@ export function CampaignEditor({
       }
 
       toast.success(mode === "edit" ? "Campaign saved" : "Draft created");
-      if (redirectToDetail) {
+      if (redirectToDesign) {
+        router.push(`/campaigns/${result.data.id}/design`);
+      } else if (redirectToDetail) {
         router.push(`/campaigns/${result.data.id}`);
       } else if (mode === "create") {
         router.push(`/campaigns/${result.data.id}/edit`);
@@ -209,10 +215,10 @@ export function CampaignEditor({
               <Link href="/campaigns">Cancel</Link>
             </Button>
           )}
-          <Button variant="outline" disabled={pending} onClick={() => save(false)}>
+          <Button variant="outline" disabled={pending} onClick={() => save()}>
             Save draft
           </Button>
-          <Button disabled={pending} onClick={() => save(true)}>
+          <Button disabled={pending} onClick={() => save({ redirectToDetail: true })}>
             Save &amp; continue
           </Button>
         </div>
@@ -328,69 +334,132 @@ export function CampaignEditor({
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label>Email provider</Label>
-                <Select value={providerConfigId} onValueChange={setProviderConfigId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select provider" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {providers.map((provider) => (
-                      <SelectItem key={provider.id} value={provider.id}>
-                        {provider.name} ({provider.type})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-slate-500">
-                  Use the development provider for safe testing. Live SES/SMTP requires
-                  ENABLE_EMAIL_SENDING=true.
-                </p>
+                {providers.length === 0 ? (
+                  <>
+                    <Select disabled>
+                      <SelectTrigger>
+                        <SelectValue placeholder="No providers configured" />
+                      </SelectTrigger>
+                    </Select>
+                    <p className="text-xs text-amber-700">
+                      Add an email provider in Settings before sending campaigns.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Select value={providerConfigId} onValueChange={setProviderConfigId}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select provider" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {providers.map((provider) => (
+                          <SelectItem key={provider.id} value={provider.id}>
+                            {provider.name} ({provider.type})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-slate-500">
+                      Use the development provider for safe testing. Live SES/SMTP requires
+                      ENABLE_EMAIL_SENDING=true.
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           </section>
 
           <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-slate-900">Email content</h2>
               <p className="text-xs text-slate-500">
                 Tokens: {"{{first_name}}"}, {"{{last_name}}"}, {"{{email}}"}, {"{{company}}"} with
                 optional {"{{first_name|there}}"} fallbacks
               </p>
             </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="html-content">
-                  HTML content <span className="text-red-500">*</span>
-                </Label>
-                {campaignId ? (
-                  <Link
-                    href={`/campaigns/${campaignId}/design`}
-                    className="text-xs font-medium text-emerald-700 hover:underline"
-                  >
-                    Open drag-and-drop designer
-                  </Link>
-                ) : (
-                  <span className="text-xs text-slate-500">
-                    Save the draft first to open the visual designer
-                  </span>
-                )}
-              </div>
-              <Textarea
-                id="html-content"
-                value={htmlContent}
-                onChange={(e) => setHtmlContent(e.target.value)}
-                className="min-h-[260px] font-mono text-xs"
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="text-content">Plain text (optional)</Label>
-              <Textarea
-                id="text-content"
-                value={textContent}
-                onChange={(e) => setTextContent(e.target.value)}
-                className="min-h-[120px] font-mono text-xs"
-              />
-            </div>
+
+            <Tabs defaultValue="visual" className="w-full">
+              <TabsList>
+                <TabsTrigger value="visual" className="gap-1.5">
+                  <LayoutTemplate className="h-3.5 w-3.5" />
+                  Visual
+                </TabsTrigger>
+                <TabsTrigger value="html" className="gap-1.5">
+                  <Code2 className="h-3.5 w-3.5" />
+                  HTML
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="visual" className="space-y-4">
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-slate-900">Visual email designer</p>
+                      <p className="max-w-xl text-xs leading-relaxed text-slate-600">
+                        Edit with blocks on the left, canvas in the center, and block properties on
+                        the right. Saving here keeps your HTML tab in sync.
+                      </p>
+                    </div>
+                    {campaignId ? (
+                      <Button size="lg" className="shrink-0" asChild>
+                        <Link href={`/campaigns/${campaignId}/design`}>
+                          <PanelsTopLeft className="mr-2 h-4 w-4" />
+                          Edit visually
+                        </Link>
+                      </Button>
+                    ) : (
+                      <Button
+                        size="lg"
+                        className="shrink-0"
+                        disabled={pending || !name.trim() || !subject.trim()}
+                        onClick={() => save({ redirectToDesign: true })}
+                      >
+                        <PanelsTopLeft className="mr-2 h-4 w-4" />
+                        Save &amp; open visual designer
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                  <div className="border-b border-slate-200 bg-white px-3 py-2">
+                    <p className="text-xs font-medium text-slate-600">Quick preview (read-only)</p>
+                  </div>
+                  <iframe
+                    title="Email preview"
+                    className="min-h-[280px] w-full bg-white"
+                    sandbox=""
+                    srcDoc={sanitizePreviewHtml(htmlContent)}
+                  />
+                </div>
+                <p className="text-xs text-slate-500">
+                  Need raw markup? Use the HTML tab for full source editing.
+                </p>
+              </TabsContent>
+
+              <TabsContent value="html" className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="html-content">
+                    HTML content <span className="text-red-500">*</span>
+                  </Label>
+                  <Textarea
+                    id="html-content"
+                    value={htmlContent}
+                    onChange={(e) => setHtmlContent(e.target.value)}
+                    className="min-h-[260px] font-mono text-xs"
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="text-content">Plain text (optional)</Label>
+                  <Textarea
+                    id="text-content"
+                    value={textContent}
+                    onChange={(e) => setTextContent(e.target.value)}
+                    className="min-h-[120px] font-mono text-xs"
+                  />
+                </div>
+              </TabsContent>
+            </Tabs>
           </section>
         </div>
 

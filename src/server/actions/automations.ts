@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireWorkspace, requireWorkspacePermission } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import {
   automationInputSchema,
   automationUpdateSchema,
@@ -25,14 +25,6 @@ import {
 } from "@/server/services/automations";
 import { dispatchAutomationTrigger } from "@/server/services/automation-triggers";
 import { z } from "zod";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 function revalidateAutomations(id?: string) {
   // Skip /automations list — client owns that table state.

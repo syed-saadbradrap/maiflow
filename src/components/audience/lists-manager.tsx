@@ -251,8 +251,9 @@ export function ListsManager({ initialLists }: ListsManagerProps) {
                   href={`/contacts?listId=${list.id}`}
                   className="flex items-center gap-1 text-xs text-emerald-700 hover:underline underline-offset-2"
                 >
-                  <Users className="h-3 w-3" />
-                  {list._count.members.toLocaleString()}
+                  <Users className="h-3 w-3" aria-hidden />
+                  {list._count.members.toLocaleString()} member
+                  {list._count.members !== 1 ? "s" : ""}
                 </Link>
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
@@ -281,11 +282,13 @@ export function ListsManager({ initialLists }: ListsManagerProps) {
       )}
 
       <ListFormDialog
+        key="create"
         open={showCreate}
         onClose={() => setShowCreate(false)}
         onSaved={handleSaved}
       />
       <ListFormDialog
+        key={editList?.id ?? "edit"}
         open={!!editList}
         onClose={() => setEditList(null)}
         list={editList}

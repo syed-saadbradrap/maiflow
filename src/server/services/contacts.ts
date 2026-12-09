@@ -1,6 +1,8 @@
 import type { ConsentStatus, ContactStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { segmentRulesToWhere } from "@/lib/audience/segments";
 import { NotFoundError, ValidationError } from "@/lib/errors";
+import type { SegmentRules } from "@/lib/validations/audience";
 import { writeAuditLog } from "@/server/audit";
 import { normalizeEmail } from "@/lib/audience/email";
 import type { ContactInput, ContactListQuery, ContactUpdateInput } from "@/lib/validations/audience";
@@ -40,7 +42,7 @@ async function assertListsBelongToOrg(organizationId: string, listIds: string[])
 }
 
 export async function listContacts(organizationId: string, query: ContactListQuery) {
-  const where: Prisma.ContactWhereInput = {
+  let where: Prisma.ContactWhereInput = {
     organizationId,
   };
 
@@ -58,6 +60,15 @@ export async function listContacts(organizationId: string, query: ContactListQue
   if (query.suppressed) where.suppressed = query.suppressed === "true";
   if (query.tagId) where.tagAssignments = { some: { tagId: query.tagId } };
   if (query.listId) where.listMemberships = { some: { listId: query.listId } };
+
+  if (query.segmentId) {
+    const segment = await prisma.segment.findFirst({
+      where: { id: query.segmentId, organizationId },
+    });
+    if (!segment) throw new NotFoundError("Segment not found");
+    const segmentWhere = segmentRulesToWhere(organizationId, segment.rules as SegmentRules);
+    where = { AND: [where, segmentWhere] };
+  }
 
   const skip = (query.page - 1) * query.pageSize;
   const [total, items] = await Promise.all([

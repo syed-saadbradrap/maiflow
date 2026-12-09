@@ -55,6 +55,13 @@ export async function createCampaign(params: {
   const { incrementCampaignUsage } = await import("@/server/services/usage");
   await assertWithinCampaignLimit(params.organizationId);
 
+  // Always seed a visual document so Design opens with editable blocks.
+  const { importHtmlToDocument } = await import("@/lib/email-designer/html-import");
+  const seededDocument =
+    params.input.editorJson === undefined || params.input.editorJson === null
+      ? importHtmlToDocument(params.input.htmlContent || "")
+      : null;
+
   const campaign = await prisma.campaign.create({
     data: {
       organizationId: params.organizationId,
@@ -69,7 +76,7 @@ export async function createCampaign(params: {
       textContent: params.input.textContent || null,
       editorJson:
         params.input.editorJson === undefined || params.input.editorJson === null
-          ? undefined
+          ? (seededDocument as Prisma.InputJsonValue)
           : (params.input.editorJson as Prisma.InputJsonValue),
       templateId: params.input.templateId || null,
       audienceConfig: params.input.audienceConfig as Prisma.InputJsonValue,

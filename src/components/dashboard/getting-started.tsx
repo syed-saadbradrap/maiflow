@@ -14,6 +14,10 @@ export function GettingStartedChecklist({ items }: { items: ChecklistItem[] }) {
   const completed = items.filter((item) => item.done).length;
   const progress = items.length === 0 ? 0 : Math.round((completed / items.length) * 100);
 
+  if (items.length > 0 && completed === items.length) {
+    return null;
+  }
+
   return (
     <Card>
       <CardHeader>

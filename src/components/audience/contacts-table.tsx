@@ -102,6 +102,7 @@ type FilterState = {
   consentStatus: string;
   tagId: string;
   listId: string;
+  segmentId: string;
   sort: SortKey;
   order: "asc" | "desc";
   page: number;
@@ -113,6 +114,7 @@ const DEFAULT_FILTERS: FilterState = {
   consentStatus: "",
   tagId: "",
   listId: "",
+  segmentId: "",
   sort: "createdAt",
   order: "desc",
   page: 1,
@@ -199,7 +201,11 @@ function AddContactDialog({
               lists={lists}
               showNote
             />
-            {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+            {error ? (
+              <p className="mt-3 text-sm text-red-600" role="alert">
+                {error}
+              </p>
+            ) : null}
           </div>
           <DialogFooter className="shrink-0 border-t border-slate-100 px-6 py-4">
             <DialogClose asChild>
@@ -446,6 +452,7 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
     consentStatus: searchParams.get("consentStatus") ?? "",
     tagId: searchParams.get("tagId") ?? "",
     listId: searchParams.get("listId") ?? "",
+    segmentId: searchParams.get("segmentId") ?? "",
     sort: (searchParams.get("sort") as SortKey) || "createdAt",
     order: searchParams.get("order") === "asc" ? "asc" : "desc",
     page: Number(searchParams.get("page") ?? "1") || 1,
@@ -462,12 +469,14 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestFiltersRef = useRef(filters);
+  const fetchSeqRef = useRef(0);
 
   useEffect(() => {
     latestFiltersRef.current = filters;
   }, [filters]);
 
   const fetchContacts = useCallback((f: FilterState) => {
+    const seq = ++fetchSeqRef.current;
     startTransition(async () => {
       const result = await listContactsAction({
         q: f.q || undefined,
@@ -479,7 +488,9 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
         consentStatus: (f.consentStatus as never) || undefined,
         tagId: f.tagId || undefined,
         listId: f.listId || undefined,
+        segmentId: f.segmentId || undefined,
       });
+      if (seq !== fetchSeqRef.current) return;
       if (result.ok) {
         setData(result.data as PageResult);
         setSelected([]);
@@ -493,7 +504,7 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
   useEffect(() => {
     fetchContacts(filters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.status, filters.consentStatus, filters.tagId, filters.listId, filters.sort, filters.order, filters.page]);
+  }, [filters.status, filters.consentStatus, filters.tagId, filters.listId, filters.segmentId, filters.sort, filters.order, filters.page]);
 
   function handleSearchChange(e: React.ChangeEvent<HTMLInputElement>) {
     const q = e.target.value;
@@ -505,7 +516,11 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
   }
 
   function setFilter<K extends keyof FilterState>(key: K, value: FilterState[K]) {
-    setFilters((prev) => ({ ...prev, [key]: value, page: 1 }));
+    setFilters((prev) => ({
+      ...prev,
+      [key]: value,
+      ...(key === "page" ? {} : { page: 1 }),
+    }));
   }
 
   function handleSort(col: SortKey) {
@@ -534,7 +549,7 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
   }
 
   const hasActiveFilters =
-    filters.q || filters.status || filters.consentStatus || filters.tagId || filters.listId;
+    filters.q || filters.status || filters.consentStatus || filters.tagId || filters.listId || filters.segmentId;
 
   // Build export URL with current query params
   const exportParams = new URLSearchParams();
@@ -543,6 +558,7 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
   if (filters.consentStatus) exportParams.set("consentStatus", filters.consentStatus);
   if (filters.tagId) exportParams.set("tagId", filters.tagId);
   if (filters.listId) exportParams.set("listId", filters.listId);
+  if (filters.segmentId) exportParams.set("segmentId", filters.segmentId);
   exportParams.set("sort", filters.sort);
   exportParams.set("order", filters.order);
   const exportUrl = `/api/contacts/export?${exportParams.toString()}`;
@@ -800,6 +816,7 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
             disabled={filters.page <= 1}
             onClick={() => setFilter("page", filters.page - 1)}
             className="h-8 w-8 p-0"
+            aria-label="Previous page"
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
@@ -812,6 +829,7 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
             disabled={filters.page >= data.pageCount}
             onClick={() => setFilter("page", filters.page + 1)}
             className="h-8 w-8 p-0"
+            aria-label="Next page"
           >
             <ChevronRight className="h-4 w-4" />
           </Button>

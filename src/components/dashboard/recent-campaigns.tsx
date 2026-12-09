@@ -62,7 +62,14 @@ export function RecentCampaigns({ campaigns }: { campaigns: CampaignRow[] }) {
               <tbody>
                 {campaigns.map((campaign) => (
                   <tr key={campaign.id} className="border-b border-slate-50 last:border-0">
-                    <td className="py-3 font-medium text-slate-900">{campaign.name}</td>
+                    <td className="py-3 font-medium text-slate-900">
+                      <Link
+                        href={`/campaigns/${campaign.id}`}
+                        className="hover:text-emerald-700 hover:underline"
+                      >
+                        {campaign.name}
+                      </Link>
+                    </td>
                     <td className="py-3">
                       <Badge variant={statusVariant(campaign.status)}>{campaign.status}</Badge>
                     </td>

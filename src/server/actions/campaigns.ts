@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireWorkspace, requireWorkspacePermission } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import {
   audienceConfigSchema,
   campaignInputSchema,
@@ -36,14 +36,6 @@ import {
   upsertEmailProvider,
 } from "@/server/services/email-providers";
 import { prisma } from "@/lib/db/prisma";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 function revalidateCampaigns(campaignId?: string) {
   // Avoid revalidatePath("/campaigns") — client list state gets wiped by remount.

@@ -15,7 +15,7 @@ import {
   undoHistory,
   type HistoryState,
 } from "@/lib/email-designer/history";
-import { importHtmlToDocument, renderEmailHtml } from "@/lib/email-designer/render";
+import { importHtmlToDocument, isSingleHtmlBlockDocument, renderEmailHtml } from "@/lib/email-designer/render";
 import { documentToPlainText } from "@/lib/email-designer/document";
 import type { BlockType, EmailBlock, EmailDocument } from "@/lib/email-designer/types";
 
@@ -138,11 +138,51 @@ export function useEmailDesigner(params: {
   const importHtml = useCallback(
     (html: string) => {
       const next = importHtmlToDocument(html);
-      commit(next);
+      commit({
+        ...next,
+        settings: { ...next.settings, ...document.settings },
+      });
       setSelectedBlockId(next.blocks[0]?.id ?? null);
     },
-    [commit],
+    [commit, document.settings],
   );
+
+  const convertSingleHtmlBlockToVisual = useCallback(() => {
+    const only = document.blocks[0];
+    if (!only || only.type !== "html") return false;
+    const next = importHtmlToDocument(only.content);
+    // If conversion still left a single opaque HTML block, treat as failure.
+    if (isSingleHtmlBlockDocument(next)) return false;
+    commit({
+      ...next,
+      settings: document.settings,
+    });
+    setSelectedBlockId(next.blocks[0]?.id ?? null);
+    return true;
+  }, [commit, document]);
+
+  const startFreshVisualDesign = useCallback(() => {
+    const heading = createBlock("heading");
+    const text = createBlock("text");
+    const button = createBlock("button");
+    const footer = createBlock("footer");
+    const next = {
+      ...createEmptyDocument(document.settings),
+      settings: document.settings,
+      blocks: [heading, text, button, footer],
+    };
+    commit(next);
+    setSelectedBlockId(heading.id);
+  }, [commit, document.settings]);
+
+  // One-shot: when opening a legacy single-HTML design, try browser-side conversion.
+  const didAutoConvert = useRef(false);
+  useEffect(() => {
+    if (didAutoConvert.current) return;
+    if (!isSingleHtmlBlockDocument(document)) return;
+    didAutoConvert.current = true;
+    convertSingleHtmlBlockToVisual();
+  }, [convertSingleHtmlBlockToVisual, document]);
 
   const save = useCallback(async () => {
     setSaving(true);
@@ -196,10 +236,14 @@ export function useEmailDesigner(params: {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [redo, save, undo]);
 
+  const isSingleHtmlBlock =
+    document.blocks.length === 1 && document.blocks[0]?.type === "html";
+
   return {
     document,
     htmlContent,
     textContent,
+    isSingleHtmlBlock,
     selectedBlockId,
     selectedBlock,
     setSelectedBlockId,
@@ -225,6 +269,9 @@ export function useEmailDesigner(params: {
     undo,
     redo,
     importHtml,
+    convertSingleHtmlBlockToVisual,
+    startFreshVisualDesign,
     save,
   };
 }
+

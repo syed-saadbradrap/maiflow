@@ -122,6 +122,7 @@ function TagFormDialog({
                   }`}
                   style={{ backgroundColor: c }}
                   title={c}
+                  aria-label={`Select color ${c}`}
                 />
               ))}
               <input
@@ -300,6 +301,7 @@ export function TagsManager({ initialTags }: TagsManagerProps) {
       )}
 
       <TagFormDialog
+        key="create"
         open={showCreate}
         onClose={() => setShowCreate(false)}
         onSaved={(saved) => {
@@ -308,6 +310,7 @@ export function TagsManager({ initialTags }: TagsManagerProps) {
         }}
       />
       <TagFormDialog
+        key={editTag?.id ?? "edit"}
         open={!!editTag}
         onClose={() => setEditTag(null)}
         tag={editTag}

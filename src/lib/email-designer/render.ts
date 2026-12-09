@@ -245,25 +245,4 @@ export function renderEmailHtml(document: EmailDocument): string {
 </html>`;
 }
 
-export function importHtmlToDocument(html: string): EmailDocument {
-  return {
-    version: 1,
-    settings: {
-      contentWidth: 600,
-      backgroundColor: "#f4f4f5",
-      contentBackgroundColor: "#ffffff",
-      fontFamily: "Arial, Helvetica, sans-serif",
-      textColor: "#0f172a",
-      linkColor: "#059669",
-      preheader: "",
-    },
-    blocks: [
-      {
-        id: "imported-html",
-        type: "html",
-        content: html,
-        style: { paddingTop: 0, paddingBottom: 0 },
-      },
-    ],
-  };
-}
+export { importHtmlToDocument, isSingleHtmlBlockDocument } from "@/lib/email-designer/html-import";

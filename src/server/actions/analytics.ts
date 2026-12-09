@@ -1,7 +1,7 @@
 "use server";
 
 import { requireWorkspace } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import {
   getAutomationPerformanceReport,
   getCampaignReport,
@@ -12,14 +12,6 @@ import {
   toCsv,
 } from "@/server/services/analytics";
 import { resolveAnalyticsRange } from "@/lib/analytics/range";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 export async function getWorkspaceAnalyticsAction(raw?: {
   preset?: string;

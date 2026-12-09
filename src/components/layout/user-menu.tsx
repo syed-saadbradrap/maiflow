@@ -49,7 +49,7 @@ export function UserMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-9 gap-2 px-2">
+        <Button variant="ghost" className="h-9 gap-2 px-2" aria-label={`Account menu for ${name}`}>
           <Avatar className="h-7 w-7">
             {image ? <AvatarImage src={image} alt={name} /> : null}
             <AvatarFallback>{initials || "U"}</AvatarFallback>

@@ -675,7 +675,7 @@ function SegmentFormDialog({
             ...result.data,
             rules,
             matchedCount: previewCount ?? 0,
-            createdAt: result.data.createdAt.toISOString(),
+            createdAt: new Date(result.data.createdAt).toISOString(),
           });
           onClose();
         } else {
@@ -867,7 +867,8 @@ export function SegmentsManager({ initialSegments, tags, lists }: SegmentsManage
                   href={`/contacts?segmentId=${seg.id}`}
                   className="text-xs font-medium text-emerald-700 hover:underline underline-offset-2"
                 >
-                  {seg.matchedCount.toLocaleString()} contacts
+                  {seg.matchedCount.toLocaleString()} contact
+                  {seg.matchedCount !== 1 ? "s" : ""}
                 </Link>
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
@@ -896,6 +897,7 @@ export function SegmentsManager({ initialSegments, tags, lists }: SegmentsManage
       )}
 
       <SegmentFormDialog
+        key="create"
         open={showCreate}
         onClose={() => setShowCreate(false)}
         onSaved={(saved) => {
@@ -906,6 +908,7 @@ export function SegmentsManager({ initialSegments, tags, lists }: SegmentsManage
         lists={lists}
       />
       <SegmentFormDialog
+        key={editSegment?.id ?? "edit"}
         open={!!editSegment}
         onClose={() => setEditSegment(null)}
         segment={editSegment}

@@ -38,6 +38,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatDateTime, formatNumber } from "@/lib/utils/format";
+import { zonedLocalToUtc } from "@/lib/utils/zoned-datetime";
 import {
   cancelCampaignAction,
   cancelScheduleAction,
@@ -177,7 +178,13 @@ export function CampaignDetail({
       toast.error("Choose a schedule date/time");
       return;
     }
-    const scheduledAt = new Date(scheduledLocal).toISOString();
+    let scheduledAt: string;
+    try {
+      scheduledAt = zonedLocalToUtc(scheduledLocal, timezone).toISOString();
+    } catch {
+      toast.error("Invalid schedule date/time or timezone");
+      return;
+    }
     startTransition(async () => {
       const result = await scheduleCampaignAction(campaign.id, {
         scheduledAt,
@@ -401,26 +408,39 @@ export function CampaignDetail({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Confirm send</DialogTitle>
-            <DialogDescription>
+            <DialogDescription id="confirm-send-hint">
               This queues background jobs. Unsubscribed, suppressed, bounced, complained, and
               invalid contacts are excluded. Type <strong>SEND</strong> to confirm.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label>Provider</Label>
-              <Select value={providerConfigId} onValueChange={setProviderConfigId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select provider" />
-                </SelectTrigger>
-                <SelectContent>
-                  {providers.map((provider) => (
-                    <SelectItem key={provider.id} value={provider.id}>
-                      {provider.name} ({provider.type})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="confirm-provider">Provider</Label>
+              {providers.length === 0 ? (
+                <>
+                  <Select disabled>
+                    <SelectTrigger id="confirm-provider" aria-label="Email provider">
+                      <SelectValue placeholder="No providers configured" />
+                    </SelectTrigger>
+                  </Select>
+                  <p className="text-xs text-amber-700">
+                    Add an email provider in Settings before sending.
+                  </p>
+                </>
+              ) : (
+                <Select value={providerConfigId} onValueChange={setProviderConfigId}>
+                  <SelectTrigger id="confirm-provider" aria-label="Email provider">
+                    <SelectValue placeholder="Select provider" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {providers.map((provider) => (
+                      <SelectItem key={provider.id} value={provider.id}>
+                        {provider.name} ({provider.type})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="confirm-send">Confirmation</Label>
@@ -429,6 +449,8 @@ export function CampaignDetail({
                 value={confirmationText}
                 onChange={(e) => setConfirmationText(e.target.value)}
                 placeholder="SEND"
+                aria-describedby="confirm-send-hint"
+                autoComplete="off"
               />
             </div>
           </div>
@@ -463,9 +485,9 @@ export function CampaignDetail({
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Timezone</Label>
+              <Label htmlFor="schedule-timezone">Timezone</Label>
               <Select value={timezone} onValueChange={setTimezone}>
-                <SelectTrigger>
+                <SelectTrigger id="schedule-timezone" aria-label="Campaign timezone">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

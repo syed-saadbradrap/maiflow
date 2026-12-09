@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import {
   bulkContactActionSchema,
   contactInputSchema,
@@ -58,14 +58,6 @@ import {
   getImport,
   startImport,
 } from "@/server/services/imports";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 function revalidateAudience() {
   // Do not revalidatePath list pages (/contacts, /lists, …) here.

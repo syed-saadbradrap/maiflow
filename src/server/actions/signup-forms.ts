@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireWorkspace } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import {
   signupFormInputSchema,
   signupFormUpdateSchema,
@@ -16,14 +16,6 @@ import {
   unpublishSignupForm,
   updateSignupForm,
 } from "@/server/services/signup-forms";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 function revalidateForms(id?: string) {
   // Skip list path — client owns /signup-forms table state.

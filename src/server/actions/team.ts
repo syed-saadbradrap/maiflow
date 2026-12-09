@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSession, requireWorkspacePermission } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import {
   acceptTeamInvitation,
   cancelTeamInvitation,
@@ -13,14 +13,6 @@ import {
   removeTeamMember,
   updateTeamMemberRole,
 } from "@/server/services/team";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 const inviteSchema = z.object({
   email: z.string().email(),

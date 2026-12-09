@@ -70,6 +70,7 @@ export function SignupFormsList({ forms }: { forms: SignupFormListItem[] }) {
       </section>
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead>
             <tr className="border-b border-slate-100 bg-slate-50/80 text-xs uppercase tracking-wide text-slate-400">
@@ -171,6 +172,7 @@ export function SignupFormsList({ forms }: { forms: SignupFormListItem[] }) {
             ))}
           </tbody>
         </table>
+        </div>
         {rows.length === 0 ? (
           <div className="px-4 py-12 text-center text-sm text-slate-500">No signup forms yet.</div>
         ) : null}

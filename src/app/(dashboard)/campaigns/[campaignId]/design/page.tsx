@@ -3,10 +3,49 @@ import { notFound } from "next/navigation";
 import { requireWorkspace } from "@/lib/auth/session";
 import { getCampaign } from "@/server/services/campaigns";
 import { createEmptyDocument, isEmailDocument } from "@/lib/email-designer/document";
-import { importHtmlToDocument } from "@/lib/email-designer/render";
+import {
+  importHtmlToDocument,
+  isSingleHtmlBlockDocument,
+} from "@/lib/email-designer/render";
+import type { EmailDocument } from "@/lib/email-designer/types";
 import { CampaignDesignerClient } from "@/components/email-designer/campaign-designer-client";
 
 export const instant = false;
+
+function resolveInitialDocument(params: {
+  editorJson: unknown;
+  htmlContent: string | null;
+  previewText: string | null;
+}): EmailDocument {
+  if (isEmailDocument(params.editorJson)) {
+    if (isSingleHtmlBlockDocument(params.editorJson)) {
+      const htmlBlock = params.editorJson.blocks[0];
+      if (htmlBlock?.type === "html") {
+        const converted = importHtmlToDocument(htmlBlock.content);
+        return {
+          ...converted,
+          settings: { ...converted.settings, ...params.editorJson.settings },
+        };
+      }
+    }
+    return params.editorJson;
+  }
+
+  if (params.htmlContent) {
+    const converted = importHtmlToDocument(params.htmlContent);
+    return {
+      ...converted,
+      settings: {
+        ...converted.settings,
+        preheader: params.previewText ?? converted.settings.preheader,
+      },
+    };
+  }
+
+  return createEmptyDocument({
+    preheader: params.previewText ?? "",
+  });
+}
 
 async function CampaignDesignContent({ campaignId }: { campaignId: string }) {
   const workspace = await requireWorkspace();
@@ -21,13 +60,11 @@ async function CampaignDesignContent({ campaignId }: { campaignId: string }) {
     notFound();
   }
 
-  const initialDocument = isEmailDocument(campaign.editorJson)
-    ? campaign.editorJson
-    : campaign.htmlContent
-      ? importHtmlToDocument(campaign.htmlContent)
-      : createEmptyDocument({
-          preheader: campaign.previewText ?? "",
-        });
+  const initialDocument = resolveInitialDocument({
+    editorJson: campaign.editorJson,
+    htmlContent: campaign.htmlContent,
+    previewText: campaign.previewText,
+  });
 
   return (
     <CampaignDesignerClient

@@ -49,9 +49,11 @@ type SettingsRow = {
 export function SendingSettings({
   initialSettings,
   initialProviders,
+  canWrite,
 }: {
   initialSettings: SettingsRow;
   initialProviders: ProviderRow[];
+  canWrite: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [settings, setSettings] = useState(initialSettings);
@@ -243,7 +245,7 @@ export function SendingSettings({
             }
           />
         </div>
-        <Button disabled={pending} onClick={saveSettings}>
+        <Button disabled={!canWrite || pending} onClick={saveSettings}>
           Save settings
         </Button>
       </section>
@@ -281,7 +283,7 @@ export function SendingSettings({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={pending}
+                  disabled={!canWrite || pending}
                   onClick={() => testProvider(provider.id)}
                 >
                   <PlugZap className="mr-2 h-3.5 w-3.5" />
@@ -291,7 +293,7 @@ export function SendingSettings({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={pending}
+                    disabled={!canWrite || pending}
                     onClick={() => removeProvider(provider.id)}
                   >
                     <Trash2 className="mr-2 h-3.5 w-3.5" />
@@ -391,7 +393,7 @@ export function SendingSettings({
             Set as default provider
           </label>
 
-          <Button disabled={pending} onClick={createProvider}>
+          <Button disabled={!canWrite || pending} onClick={createProvider}>
             Save provider
           </Button>
         </div>

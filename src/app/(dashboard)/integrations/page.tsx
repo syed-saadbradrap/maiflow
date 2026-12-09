@@ -1,4 +1,5 @@
 ﻿import { requireWorkspace } from "@/lib/auth/session";
+import { hasWorkspacePermission } from "@/lib/auth/workspace-rbac";
 import { listIntegrations } from "@/server/services/integrations";
 import { IntegrationsPanel } from "@/components/integrations/integrations-panel";
 
@@ -6,6 +7,7 @@ export const instant = false;
 
 export default async function IntegrationsPage() {
   const workspace = await requireWorkspace();
+  const canManage = hasWorkspacePermission(workspace.membership.role, "integrations:manage");
   const integrations = await listIntegrations(workspace.organizationId);
 
   return (
@@ -18,6 +20,7 @@ export default async function IntegrationsPage() {
         </p>
       </div>
       <IntegrationsPanel
+        canManage={canManage}
         initial={integrations.map((item) => ({
           catalog: item.catalog,
           configured: item.configured,

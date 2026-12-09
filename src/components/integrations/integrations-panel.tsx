@@ -40,7 +40,13 @@ type IntegrationView = {
   } | null;
 };
 
-export function IntegrationsPanel({ initial }: { initial: IntegrationView[] }) {
+export function IntegrationsPanel({
+  initial,
+  canManage,
+}: {
+  initial: IntegrationView[];
+  canManage: boolean;
+}) {
   const [items, setItems] = useState(initial);
   const [pending, startTransition] = useTransition();
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>(() => {
@@ -85,6 +91,7 @@ export function IntegrationsPanel({ initial }: { initial: IntegrationView[] }) {
                 <Label>{field.label}</Label>
                 <Input
                   type={field.type === "password" ? "password" : "text"}
+                  disabled={!canManage}
                   value={drafts[item.catalog.id]?.[field.key] ?? ""}
                   onChange={(event) =>
                     setDrafts((prev) => ({
@@ -104,7 +111,7 @@ export function IntegrationsPanel({ initial }: { initial: IntegrationView[] }) {
           <div className="mt-5 flex flex-wrap gap-2">
             <Button
               variant="outline"
-              disabled={pending}
+              disabled={!canManage || pending}
               onClick={() =>
                 startTransition(async () => {
                   const result = await saveIntegrationSettingsAction({
@@ -123,7 +130,7 @@ export function IntegrationsPanel({ initial }: { initial: IntegrationView[] }) {
             </Button>
             {item.catalog.authType === "oauth" ? (
               <Button
-                disabled={pending || item.missingEnv.length > 0}
+                disabled={!canManage || pending || item.missingEnv.length > 0}
                 onClick={() =>
                   startTransition(async () => {
                     const result = await connectIntegrationOAuthAction(item.catalog.id);
@@ -143,7 +150,7 @@ export function IntegrationsPanel({ initial }: { initial: IntegrationView[] }) {
             {item.record && item.record.status !== "disconnected" ? (
               <Button
                 variant="destructive"
-                disabled={pending}
+                disabled={!canManage || pending}
                 onClick={() =>
                   startTransition(async () => {
                     const result = await disconnectIntegrationAction(item.catalog.id);

@@ -13,6 +13,7 @@ import {
   Smartphone,
   Undo2,
   Upload,
+  Wand2,
 } from "lucide-react";
 
 import { BlockPalette } from "@/components/email-designer/block-palette";
@@ -230,6 +231,42 @@ export function EmailDesigner({
         </aside>
 
         <main className="space-y-3">
+          {designer.isSingleHtmlBlock ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                <div>
+                  <p className="text-sm font-medium text-amber-950">
+                    This design is one HTML block and is hard to edit visually.
+                  </p>
+                  <p className="mt-0.5 text-xs text-amber-900/80">
+                    Convert it into editable blocks, or start a fresh visual layout (heading, text,
+                    button, footer).
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const ok = designer.convertSingleHtmlBlockToVisual();
+                      if (ok) toast.success("Converted to visual blocks");
+                      else toast.message("Could not split this HTML — use Start visual design");
+                    }}
+                  >
+                    <Wand2 className="mr-1.5 h-4 w-4" />
+                    Convert to visual blocks
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      designer.startFreshVisualDesign();
+                      toast.success("Fresh visual layout ready — edit blocks on the right");
+                    }}
+                  >
+                    Start visual design
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           <DesignerCanvas
             document={designer.document}
             selectedBlockId={designer.selectedBlockId}
@@ -319,7 +356,8 @@ export function EmailDesigner({
           <DialogHeader>
             <DialogTitle>Import HTML</DialogTitle>
             <DialogDescription>
-              Imports as a single HTML block so you can keep working visually around it.
+              Parses headings, paragraphs, images, and buttons into editable blocks. Remaining markup
+              stays in an HTML block.
             </DialogDescription>
           </DialogHeader>
           <Textarea

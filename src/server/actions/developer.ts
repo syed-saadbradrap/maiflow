@@ -1,7 +1,7 @@
 "use server";
 
 import { requireRole } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import {
   apiKeyCreateSchema,
   integrationSettingsSchema,
@@ -28,14 +28,6 @@ import {
   upsertIntegrationSettings,
 } from "@/server/services/integrations";
 import type { IntegrationProviderId } from "@/lib/integrations/catalog";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 function revalidateDeveloper() {
   // Settings panels update local React state; skip path revalidation.

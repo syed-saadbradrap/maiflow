@@ -52,8 +52,19 @@ describe("email-safe HTML renderer", () => {
     expect(documentToPlainText(doc)).toContain("Welcome {{first_name}}");
   });
 
-  it("imports raw HTML as a single block", () => {
-    const doc = importHtmlToDocument("<p>Hello</p>");
+  it("imports simple HTML into editable blocks", () => {
+    const doc = importHtmlToDocument(
+      `<p>Hi {{first_name|there}},</p>\n<p>Thanks for reading.</p>`,
+    );
+    expect(doc.blocks.length).toBeGreaterThan(1);
+    expect(doc.blocks.every((block) => block.type === "text")).toBe(true);
+    expect(doc.blocks[0]?.type === "text" ? doc.blocks[0].content : "").toContain(
+      "{{first_name|there}}",
+    );
+  });
+
+  it("falls back to a single html block for unrecognized markup", () => {
+    const doc = importHtmlToDocument("<table><tr><td>Cell</td></tr></table>");
     expect(doc.blocks).toHaveLength(1);
     expect(doc.blocks[0]?.type).toBe("html");
   });

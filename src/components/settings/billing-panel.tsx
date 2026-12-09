@@ -99,7 +99,7 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
       <div className="h-2 overflow-hidden rounded-full bg-slate-100">
         <div
           className={`h-full rounded-full ${over ? "bg-red-500" : ratio >= 0.8 ? "bg-amber-500" : "bg-emerald-500"}`}
-          style={{ width: `${Math.max(4, ratio * 100)}%` }}
+          style={{ width: `${ratio === 0 ? 0 : Math.max(4, ratio * 100)}%` }}
         />
       </div>
     </div>
@@ -112,12 +112,14 @@ export function BillingPanel({
   invoices,
   usage,
   stripeConfigured,
+  canManage,
 }: {
   billing: BillingRow;
   plans: PlanRow[];
   invoices: InvoiceRow[];
   usage: UsageRow;
   stripeConfigured: boolean;
+  canManage: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [interval, setInterval] = useState<"monthly" | "yearly">(
@@ -183,52 +185,54 @@ export function BillingPanel({
               <p className="mt-2 text-sm text-red-600">{billing.lastPaymentError}</p>
             ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() =>
-                startTransition(async () => {
-                  const result = await openBillingPortalAction();
-                  if (!result.ok) {
-                    toast.error(result.message ?? "Portal unavailable");
-                    return;
-                  }
-                  window.location.href = result.url;
-                })
-              }
-            >
-              Customer portal
-            </Button>
-            {billing.cancelAtPeriodEnd || billing.status === "canceled" ? (
-              <Button
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    const result = await renewSubscriptionAction();
-                    if (!result.ok) toast.error(result.message ?? "Could not renew");
-                    else toast.success("Subscription renewed");
-                  })
-                }
-              >
-                Renew
-              </Button>
-            ) : (
+          {canManage ? (
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
                 disabled={pending}
                 onClick={() =>
                   startTransition(async () => {
-                    const result = await cancelSubscriptionAction(false);
-                    if (!result.ok) toast.error(result.message ?? "Could not cancel");
-                    else toast.success("Cancellation scheduled");
+                    const result = await openBillingPortalAction();
+                    if (!result.ok) {
+                      toast.error(result.message ?? "Portal unavailable");
+                      return;
+                    }
+                    window.location.href = result.url;
                   })
                 }
               >
-                Cancel
+                Customer portal
               </Button>
-            )}
-          </div>
+              {billing.cancelAtPeriodEnd || billing.status === "canceled" ? (
+                <Button
+                  disabled={pending}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const result = await renewSubscriptionAction();
+                      if (!result.ok) toast.error(result.message ?? "Could not renew");
+                      else toast.success("Subscription renewed");
+                    })
+                  }
+                >
+                  Renew
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const result = await cancelSubscriptionAction(false);
+                      if (!result.ok) toast.error(result.message ?? "Could not cancel");
+                      else toast.success("Cancellation scheduled");
+                    })
+                  }
+                >
+                  Cancel
+                </Button>
+              )}
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -270,10 +274,15 @@ export function BillingPanel({
 
       <section className="rounded-xl border border-slate-200 bg-white p-6">
         <h2 className="text-lg font-semibold text-slate-900">Change plan</h2>
+        {!canManage ? (
+          <p className="mt-2 text-sm text-slate-500">
+            Only workspace owners and admins can change billing plans.
+          </p>
+        ) : null}
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           <div className="space-y-2">
             <Label>Plan</Label>
-            <Select value={selectedPlan} onValueChange={setSelectedPlan}>
+            <Select value={selectedPlan} onValueChange={setSelectedPlan} disabled={!canManage}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -288,7 +297,11 @@ export function BillingPanel({
           </div>
           <div className="space-y-2">
             <Label>Billing interval</Label>
-            <Select value={interval} onValueChange={(value) => setInterval(value as "monthly" | "yearly")}>
+            <Select
+              value={interval}
+              onValueChange={(value) => setInterval(value as "monthly" | "yearly")}
+              disabled={!canManage}
+            >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -298,32 +311,34 @@ export function BillingPanel({
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-end gap-2">
-            {selectedPlan === "free" || billing.stripeSubscriptionId ? (
-              <Button disabled={pending} onClick={runChangePlan}>
-                Apply change
-              </Button>
-            ) : (
-              <Button disabled={pending} onClick={runCheckout}>
-                Checkout with Stripe
-              </Button>
-            )}
-            {selectedPlan !== "free" ? (
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() =>
-                  startTransition(async () => {
-                    const result = await startTrialAction({ planKey: selectedPlan });
-                    if (!result.ok) toast.error(result.message ?? "Could not start trial");
-                    else toast.success("Trial started");
-                  })
-                }
-              >
-                Start trial
-              </Button>
-            ) : null}
-          </div>
+          {canManage ? (
+            <div className="flex items-end gap-2">
+              {selectedPlan === "free" || billing.stripeSubscriptionId ? (
+                <Button disabled={pending} onClick={runChangePlan}>
+                  Apply change
+                </Button>
+              ) : (
+                <Button disabled={pending} onClick={runCheckout}>
+                  Checkout with Stripe
+                </Button>
+              )}
+              {selectedPlan !== "free" ? (
+                <Button
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const result = await startTrialAction({ planKey: selectedPlan });
+                      if (!result.ok) toast.error(result.message ?? "Could not start trial");
+                      else toast.success("Trial started");
+                    })
+                  }
+                >
+                  Start trial
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         {selected ? (
           <p className="mt-4 text-sm text-slate-600">
@@ -337,6 +352,7 @@ export function BillingPanel({
             <button
               key={plan.id}
               type="button"
+              disabled={!canManage}
               onClick={() => setSelectedPlan(plan.key)}
               className={`rounded-xl border p-4 text-left transition ${
                 selectedPlan === plan.key

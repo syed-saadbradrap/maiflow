@@ -12,6 +12,18 @@ export function Sidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
+  const activeHref = useMemo(() => {
+    let best: string | null = null;
+    for (const item of navItems) {
+      const matches =
+        pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`));
+      if (matches && (!best || item.href.length > best.length)) {
+        best = item.href;
+      }
+    }
+    return best;
+  }, [pathname]);
+
   const grouped = useMemo(() => {
     const groups = new Map<string, typeof navItems>();
     for (const item of navItems) {
@@ -43,7 +55,7 @@ export function Sidebar() {
             </p>
             <div className="space-y-0.5">
               {items.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const active = item.href === activeHref;
                 const Icon = item.icon;
                 return (
                   <Link
@@ -73,7 +85,7 @@ export function Sidebar() {
 
   return (
     <>
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200/80 bg-white lg:block">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 border-r border-slate-200/80 bg-white lg:block">
         {content}
       </aside>
 

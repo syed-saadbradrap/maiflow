@@ -66,6 +66,7 @@ export const contactListQuerySchema = z.object({
   consentStatus: z.enum(consentStatuses).optional(),
   tagId: z.string().optional(),
   listId: z.string().optional(),
+  segmentId: z.string().optional(),
   suppressed: z.enum(["true", "false"]).optional(),
 });
 

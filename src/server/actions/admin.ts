@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { PlatformRole } from "@prisma/client";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import { requirePlatformPermission } from "@/lib/auth/platform-admin";
 import {
   adminPlanCreateSchema,
@@ -43,14 +43,6 @@ import {
   resolveAbuseReport,
 } from "@/server/services/admin-compliance";
 import type { QueueName } from "@/lib/queue";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 function revalidateAdmin(paths: string[] = ["/admin"]) {
   for (const path of paths) revalidatePath(path);

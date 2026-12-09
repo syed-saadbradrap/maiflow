@@ -1,7 +1,7 @@
 "use server";
 
 import { requireRole, requireWorkspace } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import {
   cancelSubscription,
   changePlan,
@@ -18,14 +18,6 @@ import {
   checkoutSchema,
   startTrialSchema,
 } from "@/lib/validations/billing";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 export async function getBillingOverviewAction() {
   try {

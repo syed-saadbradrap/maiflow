@@ -2,19 +2,11 @@
 
 import { z } from "zod";
 import { requireWorkspacePermission } from "@/lib/auth/session";
-import { AppError, toErrorResponse } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
 import {
   exportWorkspaceAuditLogsCsv,
   listWorkspaceAuditLogs,
 } from "@/server/services/workspace-audit";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

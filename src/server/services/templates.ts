@@ -205,6 +205,9 @@ export async function deleteTemplate(params: {
   templateId: string;
 }) {
   const existing = await getTemplate(params.organizationId, params.templateId);
+  if (existing.isSystem) {
+    throw new ValidationError("System starter templates cannot be deleted");
+  }
   await prisma.emailTemplate.delete({ where: { id: existing.id } });
   await writeAuditLog({
     action: "template.deleted",

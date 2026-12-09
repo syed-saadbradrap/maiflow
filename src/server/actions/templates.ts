@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { requireWorkspace, requireWorkspacePermission } from "@/lib/auth/session";
-import { AppError, toErrorResponse, ValidationError } from "@/lib/errors";
+import { actionError } from "@/lib/actions/action-error";
+import { ValidationError } from "@/lib/errors";
 import {
   designSaveSchema,
   templateInputSchema,
@@ -26,14 +27,6 @@ import {
 import { deleteAsset, listAssets } from "@/server/services/assets";
 import { saveCampaignDesign, sendTestEmail, getCampaign } from "@/server/services/campaigns";
 import { z } from "zod";
-
-function actionError(error: unknown) {
-  if (error instanceof AppError) {
-    return { ok: false as const, ...toErrorResponse(error).error };
-  }
-  console.error(error);
-  return { ok: false as const, message: "Unexpected error", code: "INTERNAL_ERROR" };
-}
 
 function revalidateDesigner(paths: string[] = []) {
   // Skip gallery/list paths — client owns those tables.

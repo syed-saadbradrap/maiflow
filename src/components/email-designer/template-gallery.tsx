@@ -137,6 +137,7 @@ export function TemplateGallery({ templates }: { templates: TemplateListItem[] }
       </section>
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead>
             <tr className="border-b border-slate-100 bg-slate-50/80 text-xs uppercase tracking-wide text-slate-400">
@@ -184,20 +185,23 @@ export function TemplateGallery({ templates }: { templates: TemplateListItem[] }
                     >
                       <Copy className="h-4 w-4" />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={pending}
-                      onClick={() => remove(template.id)}
-                    >
-                      <Trash2 className="h-4 w-4 text-red-500" />
-                    </Button>
+                    {!template.isSystem ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={pending}
+                        onClick={() => remove(template.id)}
+                      >
+                        <Trash2 className="h-4 w-4 text-red-500" />
+                      </Button>
+                    ) : null}
                   </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
         {rows.length === 0 ? (
           <div className="px-4 py-12 text-center text-sm text-slate-500">
             No templates yet. Create a blank design or start from a gallery template.

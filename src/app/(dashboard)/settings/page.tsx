@@ -1,5 +1,6 @@
 ﻿import { Suspense } from "react";
 import { requireWorkspacePermission } from "@/lib/auth/session";
+import { hasWorkspacePermission } from "@/lib/auth/workspace-rbac";
 import { prisma } from "@/lib/db/prisma";
 import { ensureDevelopmentProvider, listEmailProviders } from "@/server/services/email-providers";
 import { SendingSettings } from "@/components/settings/sending-settings";
@@ -7,7 +8,8 @@ import { SendingSettings } from "@/components/settings/sending-settings";
 export const instant = false;
 
 async function SettingsContent() {
-  const workspace = await requireWorkspacePermission("settings:write");
+  const workspace = await requireWorkspacePermission("settings:read");
+  const canWrite = hasWorkspacePermission(workspace.membership.role, "settings:write");
   await ensureDevelopmentProvider(workspace.organizationId);
 
   const [settings, providers] = await Promise.all([
@@ -19,6 +21,7 @@ async function SettingsContent() {
 
   return (
     <SendingSettings
+      canWrite={canWrite}
       initialSettings={{
         fromName: settings?.fromName ?? "",
         fromEmail: settings?.fromEmail ?? "",
@@ -46,7 +49,7 @@ async function SettingsContent() {
 }
 
 export default async function SettingsPage() {
-  await requireWorkspacePermission("settings:write");
+  await requireWorkspacePermission("settings:read");
 
   return (
     <div className="space-y-6">

@@ -112,7 +112,7 @@ export async function getDashboardMetrics(organizationId: string) {
       {
         id: "create-campaign",
         label: "Draft your first campaign",
-        href: "/campaigns",
+        href: "/campaigns/new",
         done: totalCampaigns > 0,
       },
     ],
