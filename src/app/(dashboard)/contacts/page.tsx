@@ -1,5 +1,6 @@
 ﻿import { Suspense } from "react";
 import { requireWorkspace } from "@/lib/auth/session";
+import { contactListQuerySchema } from "@/lib/validations/audience";
 import { listContacts } from "@/server/services/contacts";
 import { listLists } from "@/server/services/lists";
 import { listTags } from "@/server/services/tags";
@@ -24,16 +25,22 @@ function ContactsTableSkeleton() {
   );
 }
 
-async function ContactsContent() {
+async function ContactsContent({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const workspace = await requireWorkspace();
+  const raw = await searchParams;
+  const flat: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string") flat[key] = value;
+    else if (Array.isArray(value) && typeof value[0] === "string") flat[key] = value[0];
+  }
+  const query = contactListQuerySchema.parse(flat);
+
   const [contactsData, lists, tags] = await Promise.all([
-    listContacts(workspace.organizationId, {
-      q: "",
-      page: 1,
-      pageSize: 25,
-      sort: "createdAt",
-      order: "desc",
-    }),
+    listContacts(workspace.organizationId, query),
     listLists(workspace.organizationId),
     listTags(workspace.organizationId),
   ]);
@@ -71,7 +78,11 @@ async function ContactsContent() {
   );
 }
 
-export default function ContactsPage() {
+export default function ContactsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <div className="space-y-6">
       <div>
@@ -81,7 +92,7 @@ export default function ContactsPage() {
         </p>
       </div>
       <Suspense fallback={<ContactsTableSkeleton />}>
-        <ContactsContent />
+        <ContactsContent searchParams={searchParams} />
       </Suspense>
     </div>
   );

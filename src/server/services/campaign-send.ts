@@ -230,8 +230,33 @@ export async function processRecipientBatch(params: {
   });
 
   const retryableRecipientIds: string[] = [];
+  const dailyLimit = providerRecord.dailyLimit;
+  let remainingToday: number | null = null;
+  if (dailyLimit && dailyLimit > 0) {
+    const { countProviderSendsToday } = await import("@/server/services/email-providers");
+    const sentToday = await countProviderSendsToday(params.organizationId, providerRecord.id);
+    remainingToday = Math.max(0, dailyLimit - sentToday);
+  }
 
   for (const recipient of recipients) {
+    if (remainingToday !== null && remainingToday <= 0) {
+      await prisma.campaignRecipient.update({
+        where: { id: recipient.id },
+        data: {
+          status: "skipped",
+          skipReason: `Provider daily limit reached (${dailyLimit}/day)`,
+        },
+      });
+      await prisma.campaign.update({
+        where: { id: campaign.id },
+        data: {
+          skippedCount: { increment: 1 },
+          processedCount: { increment: 1 },
+          queuedCount: { decrement: 1 },
+        },
+      });
+      continue;
+    }
     const latestCampaign = await prisma.campaign.findUnique({ where: { id: campaign.id } });
     if (!latestCampaign || ["paused", "cancelled"].includes(latestCampaign.status)) {
       await prisma.campaignRecipient.updateMany({
@@ -391,6 +416,7 @@ export async function processRecipientBatch(params: {
           queuedCount: { decrement: 1 },
         },
       });
+      if (remainingToday !== null) remainingToday -= 1;
       await incrementEmailUsage(params.organizationId);
 
       await recordCampaignSentEvent({

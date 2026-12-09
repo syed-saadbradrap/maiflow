@@ -470,6 +470,7 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestFiltersRef = useRef(filters);
   const fetchSeqRef = useRef(0);
+  const skipInitialFetchRef = useRef(true);
 
   useEffect(() => {
     latestFiltersRef.current = filters;
@@ -500,8 +501,13 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
     });
   }, []);
 
-  // Whenever filters change (except q which is debounced), reload
+  // Whenever filters change (except q which is debounced), reload.
+  // Skip the first run — SSR already loaded matching searchParams.
   useEffect(() => {
+    if (skipInitialFetchRef.current) {
+      skipInitialFetchRef.current = false;
+      return;
+    }
     fetchContacts(filters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.status, filters.consentStatus, filters.tagId, filters.listId, filters.segmentId, filters.sort, filters.order, filters.page]);

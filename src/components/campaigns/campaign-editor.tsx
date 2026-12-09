@@ -41,6 +41,7 @@ type BrandOption = {
   fromName: string;
   fromEmail: string;
   replyToEmail: string | null;
+  isDefault?: boolean;
 };
 
 type CampaignEditorProps = {
@@ -126,7 +127,12 @@ export function CampaignEditor({
   const [audienceConfig, setAudienceConfig] = useState<AudienceConfig>(
     initial?.audienceConfig ?? emptyAudience(),
   );
-  const [brandId, setBrandId] = useState(initial?.brandId ?? brands[0]?.id ?? "");
+  // New campaigns default to workspace default/first brand; edits keep saved brand (or none).
+  const [brandId, setBrandId] = useState(
+    initial
+      ? (initial.brandId ?? "")
+      : (brands.find((b) => b.isDefault)?.id ?? brands[0]?.id ?? ""),
+  );
 
   function applyBrand(nextId: string) {
     setBrandId(nextId);

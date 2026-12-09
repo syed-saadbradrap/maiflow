@@ -5,12 +5,36 @@ import { NotFoundError, ValidationError } from "@/lib/errors";
 import { writeAuditLog } from "@/server/audit";
 import type { AudienceConfig, CampaignInput } from "@/lib/validations/campaigns";
 import { estimateCampaignAudience } from "@/server/services/campaign-audience";
-import { resolveProviderForSend } from "@/server/services/email-providers";
+import {
+  assertProviderDailyCapacity,
+  resolveProviderForSend,
+} from "@/server/services/email-providers";
 import { enqueueCampaignDispatch, enqueueScheduledCampaign } from "@/server/services/campaign-queue";
 import { createEmailProvider } from "@/lib/email/providers";
 import { personalizeTemplate } from "@/lib/email/personalize";
 
 const editableStatuses: CampaignStatus[] = ["draft", "scheduled", "paused", "failed"];
+
+async function assertBrandInWorkspace(organizationId: string, brandId: string | null | undefined) {
+  if (!brandId) return;
+  const brand = await prisma.brand.findFirst({
+    where: { id: brandId, organizationId },
+    select: { id: true },
+  });
+  if (!brand) throw new ValidationError("Brand not found in this workspace");
+}
+
+async function assertProviderInWorkspace(
+  organizationId: string,
+  providerConfigId: string | null | undefined,
+) {
+  if (!providerConfigId) return;
+  const provider = await prisma.emailProviderConfig.findFirst({
+    where: { id: providerConfigId, organizationId },
+    select: { id: true },
+  });
+  if (!provider) throw new ValidationError("Email provider not found in this workspace");
+}
 
 export async function listCampaigns(organizationId: string) {
   return prisma.campaign.findMany({
@@ -54,6 +78,8 @@ export async function createCampaign(params: {
   const { assertWithinCampaignLimit } = await import("@/server/services/entitlements");
   const { incrementCampaignUsage } = await import("@/server/services/usage");
   await assertWithinCampaignLimit(params.organizationId);
+  await assertBrandInWorkspace(params.organizationId, params.input.brandId);
+  await assertProviderInWorkspace(params.organizationId, params.input.providerConfigId);
 
   // Always seed a visual document so Design opens with editable blocks.
   const { importHtmlToDocument } = await import("@/lib/email-designer/html-import");
@@ -111,6 +137,13 @@ export async function updateCampaign(params: {
   const existing = await getCampaign(params.organizationId, params.campaignId);
   if (!editableStatuses.includes(existing.status) && existing.status !== "draft") {
     throw new ValidationError(`Campaign cannot be edited while status is ${existing.status}`);
+  }
+
+  if (params.input.brandId !== undefined) {
+    await assertBrandInWorkspace(params.organizationId, params.input.brandId);
+  }
+  if (params.input.providerConfigId !== undefined) {
+    await assertProviderInWorkspace(params.organizationId, params.input.providerConfigId);
   }
 
   const campaign = await prisma.campaign.update({
@@ -187,11 +220,13 @@ export async function duplicateCampaign(params: {
       replyToEmail: existing.replyToEmail,
       htmlContent: existing.htmlContent,
       textContent: existing.textContent,
+      editorJson: existing.editorJson === null ? PrismaNS.JsonNull : (existing.editorJson as Prisma.InputJsonValue),
       templateId: existing.templateId,
       audienceConfig: existing.audienceConfig as Prisma.InputJsonValue,
       timezone: existing.timezone,
       status: "draft",
       providerConfigId: existing.providerConfigId,
+      brandId: existing.brandId,
     },
   });
 
@@ -253,6 +288,36 @@ export async function scheduleCampaign(params: {
   }
 
   validateCampaignReady(existing);
+
+  const settings = await prisma.organizationSettings.findUnique({
+    where: { organizationId: params.organizationId },
+  });
+  if (!settings?.mailingAddress) {
+    throw new ValidationError("Add a mailing address in settings before scheduling campaigns");
+  }
+
+  const audienceConfig = (existing.audienceConfig ?? {
+    listIds: [],
+    segmentIds: [],
+    tagIds: [],
+    excludeListIds: [],
+    includeAllSubscribed: false,
+  }) as AudienceConfig;
+  const estimate = await estimateCampaignAudience(params.organizationId, audienceConfig);
+  if (estimate.eligibleCount === 0) {
+    throw new ValidationError("No eligible recipients for this campaign");
+  }
+
+  const provider = await resolveProviderForSend({
+    organizationId: params.organizationId,
+    providerConfigId: existing.providerConfigId,
+  });
+  await assertProviderDailyCapacity({
+    organizationId: params.organizationId,
+    providerConfigId: provider.id,
+    dailyLimit: provider.dailyLimit,
+    requestedCount: estimate.eligibleCount,
+  });
 
   const campaign = await prisma.campaign.update({
     where: { id: params.campaignId },
@@ -352,6 +417,13 @@ export async function confirmAndSendCampaign(params: {
   if (estimate.eligibleCount === 0) {
     throw new ValidationError("No eligible recipients for this campaign");
   }
+
+  await assertProviderDailyCapacity({
+    organizationId: params.organizationId,
+    providerConfigId: provider.id,
+    dailyLimit: provider.dailyLimit,
+    requestedCount: estimate.eligibleCount,
+  });
 
   // Atomic transition prevents duplicate sends
   const claimed = await prisma.campaign.updateMany({

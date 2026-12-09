@@ -3,12 +3,28 @@ import { hasWorkspacePermission } from "@/lib/auth/workspace-rbac";
 import { getBillingOverview } from "@/server/services/billing";
 import { getUsageSnapshot } from "@/server/services/usage";
 import { BillingPanel } from "@/components/settings/billing-panel";
+import { AdminAccessCard } from "@/components/settings/admin-access-card";
 
 export const instant = false;
 
 export default async function BillingSettingsPage() {
   const workspace = await requireWorkspace();
   const canManage = hasWorkspacePermission(workspace.membership.role, "billing:manage");
+
+  if (!canManage) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Billing</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Subscriptions, usage meters, invoices, and Stripe checkout.
+          </p>
+        </div>
+        <AdminAccessCard />
+      </div>
+    );
+  }
+
   const [overview, usage] = await Promise.all([
     getBillingOverview(workspace.organizationId),
     getUsageSnapshot(workspace.organizationId),

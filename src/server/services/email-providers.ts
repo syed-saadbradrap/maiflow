@@ -38,12 +38,18 @@ export async function ensureDevelopmentProvider(organizationId: string) {
   });
   if (existing) return sanitizeProvider(existing);
 
+  // Never steal default from an existing live provider (SMTP/SES).
+  const hasDefault = await prisma.emailProviderConfig.findFirst({
+    where: { organizationId, isDefault: true },
+    select: { id: true },
+  });
+
   const created = await prisma.emailProviderConfig.create({
     data: {
       organizationId,
       type: "development",
       name: "Development outbox",
-      isDefault: true,
+      isDefault: !hasDefault,
       isActive: true,
       config: { description: "Stores emails locally for testing" },
       rateLimitPerSecond: 50,
@@ -185,6 +191,40 @@ export async function testEmailProvider(params: {
     },
   });
   return result;
+}
+
+export async function countProviderSendsToday(organizationId: string, providerConfigId: string) {
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  return prisma.campaignRecipient.count({
+    where: {
+      organizationId,
+      status: "sent",
+      sentAt: { gte: start },
+      campaign: { providerConfigId },
+    },
+  });
+}
+
+export async function assertProviderDailyCapacity(params: {
+  organizationId: string;
+  providerConfigId: string;
+  dailyLimit: number | null | undefined;
+  requestedCount: number;
+}) {
+  if (!params.dailyLimit || params.dailyLimit <= 0) return;
+  const sentToday = await countProviderSendsToday(params.organizationId, params.providerConfigId);
+  const remaining = Math.max(0, params.dailyLimit - sentToday);
+  if (remaining <= 0) {
+    throw new ValidationError(
+      `Daily send limit reached for this provider (${params.dailyLimit}/day). Try again tomorrow or raise the provider daily limit.`,
+    );
+  }
+  if (params.requestedCount > remaining) {
+    throw new ValidationError(
+      `This send needs ${params.requestedCount} recipients but only ${remaining} remain under today's provider limit (${params.dailyLimit}/day).`,
+    );
+  }
 }
 
 export async function resolveProviderForSend(params: {

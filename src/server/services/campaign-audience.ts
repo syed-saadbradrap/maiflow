@@ -31,12 +31,10 @@ function baseEligibleWhere(organizationId: string): Prisma.ContactWhereInput {
   };
 }
 
-export async function buildAudienceWhere(
+async function buildIncludeClauses(
   organizationId: string,
   config: AudienceConfig,
-): Promise<Prisma.ContactWhereInput> {
-  const clauses: Prisma.ContactWhereInput[] = [baseEligibleWhere(organizationId)];
-
+): Promise<Prisma.ContactWhereInput[]> {
   const includeClauses: Prisma.ContactWhereInput[] = [];
 
   if (config.includeAllSubscribed) {
@@ -83,7 +81,29 @@ export async function buildAudienceWhere(
     throw new ValidationError("Select at least one list, segment, tag, or include all subscribers");
   }
 
-  clauses.push({ OR: includeClauses });
+  return includeClauses;
+}
+
+/** Selected audience before eligibility/exclusion filtering. */
+async function buildCandidateWhere(
+  organizationId: string,
+  config: AudienceConfig,
+): Promise<Prisma.ContactWhereInput> {
+  const includeClauses = await buildIncludeClauses(organizationId, config);
+  return {
+    AND: [{ organizationId }, { OR: includeClauses }],
+  };
+}
+
+export async function buildAudienceWhere(
+  organizationId: string,
+  config: AudienceConfig,
+): Promise<Prisma.ContactWhereInput> {
+  const includeClauses = await buildIncludeClauses(organizationId, config);
+  const clauses: Prisma.ContactWhereInput[] = [
+    baseEligibleWhere(organizationId),
+    { OR: includeClauses },
+  ];
 
   if (config.excludeListIds.length) {
     clauses.push({
@@ -98,49 +118,71 @@ export async function estimateCampaignAudience(
   organizationId: string,
   config: AudienceConfig,
 ): Promise<AudienceEstimate> {
+  const candidateWhere = await buildCandidateWhere(organizationId, config);
   const where = await buildAudienceWhere(organizationId, config);
 
-  const [eligibleCount, sample, unsubscribed, suppressed, bounced, complained, excludeLists] =
-    await Promise.all([
-      prisma.contact.count({ where }),
-      prisma.contact.findMany({
-        where,
-        take: 10,
-        orderBy: { createdAt: "desc" },
-        select: { id: true, email: true, firstName: true, lastName: true },
-      }),
-      prisma.contact.count({
-        where: { organizationId, status: "unsubscribed" },
-      }),
-      prisma.contact.count({
-        where: { organizationId, suppressed: true },
-      }),
-      prisma.contact.count({
-        where: { organizationId, status: "bounced" },
-      }),
-      prisma.contact.count({
-        where: { organizationId, status: "complained" },
-      }),
-      config.excludeListIds.length
-        ? prisma.contactListMember.count({
-            where: {
-              listId: { in: config.excludeListIds },
-              contact: { organizationId },
-            },
-          })
-        : Promise.resolve(0),
-    ]);
+  const [
+    totalCandidates,
+    eligibleCount,
+    sample,
+    unsubscribed,
+    suppressed,
+    bounced,
+    complained,
+    invalidEmail,
+    missingConsent,
+    excludeLists,
+  ] = await Promise.all([
+    prisma.contact.count({ where: candidateWhere }),
+    prisma.contact.count({ where }),
+    prisma.contact.findMany({
+      where,
+      take: 10,
+      orderBy: { createdAt: "desc" },
+      select: { id: true, email: true, firstName: true, lastName: true },
+    }),
+    prisma.contact.count({
+      where: { AND: [candidateWhere, { status: "unsubscribed" }] },
+    }),
+    prisma.contact.count({
+      where: { AND: [candidateWhere, { suppressed: true }] },
+    }),
+    prisma.contact.count({
+      where: { AND: [candidateWhere, { status: "bounced" }] },
+    }),
+    prisma.contact.count({
+      where: { AND: [candidateWhere, { status: "complained" }] },
+    }),
+    prisma.contact.count({
+      where: {
+        AND: [candidateWhere, { OR: [{ email: "" }, { NOT: { email: { contains: "@" } } }] }],
+      },
+    }),
+    prisma.contact.count({
+      where: { AND: [candidateWhere, { consentStatus: "opted_out" }] },
+    }),
+    config.excludeListIds.length
+      ? prisma.contact.count({
+          where: {
+            AND: [
+              candidateWhere,
+              { listMemberships: { some: { listId: { in: config.excludeListIds } } } },
+            ],
+          },
+        })
+      : Promise.resolve(0),
+  ]);
 
   return {
-    totalCandidates: eligibleCount,
+    totalCandidates,
     eligibleCount,
     excluded: {
       unsubscribed,
       suppressed,
       bounced,
       complained,
-      invalidEmail: 0,
-      missingConsent: 0,
+      invalidEmail,
+      missingConsent,
       duplicates: 0,
       excludeLists,
     },

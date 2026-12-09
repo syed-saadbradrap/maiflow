@@ -170,7 +170,11 @@ export async function saveCampaignDesignAction(campaignId: string, raw: unknown)
       previewText: input.previewText,
       templateId: input.templateId,
     });
-    revalidateDesigner([`/campaigns/${campaignId}`, `/campaigns/${campaignId}/design`]);
+    revalidateDesigner([
+      `/campaigns/${campaignId}`,
+      `/campaigns/${campaignId}/design`,
+      `/campaigns/${campaignId}/edit`,
+    ]);
     return { ok: true as const, data };
   } catch (error) {
     return actionError(error);
@@ -232,7 +236,11 @@ export async function applyTemplateToCampaignAction(campaignId: string, template
       previewText: template.previewText,
       templateId: template.id,
     });
-    revalidateDesigner([`/campaigns/${campaignId}/design`, `/campaigns/${campaignId}/edit`]);
+    revalidateDesigner([
+      `/campaigns/${campaignId}`,
+      `/campaigns/${campaignId}/design`,
+      `/campaigns/${campaignId}/edit`,
+    ]);
     return { ok: true as const, data };
   } catch (error) {
     return actionError(error);

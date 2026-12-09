@@ -68,6 +68,7 @@ async function EditCampaignContent({ campaignId }: { campaignId: string }) {
         fromName: b.fromName,
         fromEmail: b.fromEmail,
         replyToEmail: b.replyToEmail,
+        isDefault: b.isDefault,
       }))}
       providers={providers.map((p) => ({ id: p.id, name: p.name, type: p.type }))}
       defaults={{
