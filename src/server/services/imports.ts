@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import Papa from "papaparse";
+import * as XLSX from "xlsx";
 import type { ConsentStatus, ContactStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { NotFoundError, ValidationError } from "@/lib/errors";
@@ -18,6 +19,7 @@ import {
 const log = createLogger("imports");
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const INLINE_ROW_THRESHOLD = 200;
+const SUPPORTED_IMPORT_EXTENSIONS = [".csv", ".tsv", ".txt", ".xlsx", ".xls"] as const;
 
 type CsvRow = Record<string, string>;
 
@@ -28,7 +30,52 @@ type ImportErrorRow = {
 };
 
 function importsDir(organizationId: string) {
-  return path.join(process.cwd(), ".data", "imports", organizationId);
+  // Prefer OS temp on serverless (Vercel /var/task is read-only). Local keeps .data.
+  const root =
+    process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+      ? path.join("/tmp", "mailflow-imports")
+      : path.join(process.cwd(), ".data", "imports");
+  return path.join(root, organizationId);
+}
+
+function fileExtension(filename: string) {
+  return path.extname(filename).toLowerCase();
+}
+
+async function loadImportCsv(record: {
+  fileContent?: string | null;
+  filePath?: string | null;
+}) {
+  if (record.fileContent && record.fileContent.length > 0) {
+    return record.fileContent;
+  }
+  if (record.filePath) {
+    try {
+      return await readFile(record.filePath, "utf8");
+    } catch (error) {
+      log.warn({ err: error, filePath: record.filePath }, "Import disk file missing");
+    }
+  }
+  throw new ValidationError("Import file missing — please upload again");
+}
+
+/** Never send raw CSV payload to the browser. */
+function sanitizeImportForClient<T extends { fileContent?: string | null }>(record: T) {
+  const { fileContent: _fileContent, ...rest } = record;
+  void _fileContent;
+  return rest;
+}
+
+async function scheduleImportProcessing(importId: string) {
+  const run = processContactImport(importId).catch((err) => {
+    log.error({ err, importId }, "Import processing failed");
+  });
+  try {
+    const { waitUntil } = await import("@vercel/functions");
+    waitUntil(run);
+  } catch {
+    void run;
+  }
 }
 
 function guessMapping(headers: string[]) {
@@ -51,27 +98,110 @@ function guessMapping(headers: string[]) {
   return mapping;
 }
 
-function parseCsv(content: string) {
+function stringifyCell(value: unknown): string {
+  if (value == null) return "";
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return String(value).trim();
+}
+
+function parseDelimitedText(content: string, delimiter?: string) {
   const parsed = Papa.parse<CsvRow>(content, {
     header: true,
     skipEmptyLines: "greedy",
+    delimiter,
     transformHeader: (header) => header.trim(),
   });
 
   if (parsed.errors.length > 0 && parsed.data.length === 0) {
-    throw new ValidationError("Unable to parse CSV", parsed.errors.slice(0, 5));
+    throw new ValidationError("Unable to parse file", parsed.errors.slice(0, 5));
   }
 
-  const headers = parsed.meta.fields?.filter(Boolean) ?? [];
+  const headers = (parsed.meta.fields ?? []).map((h) => h.trim()).filter(Boolean);
   if (headers.length === 0) {
-    throw new ValidationError("CSV must include a header row");
+    throw new ValidationError("File must include a header row");
   }
 
-  return {
-    headers,
-    rows: parsed.data,
-    errors: parsed.errors,
-  };
+  const rows = parsed.data.map((row) => {
+    const next: CsvRow = {};
+    for (const header of headers) {
+      next[header] = stringifyCell(row[header]);
+    }
+    return next;
+  });
+
+  return { headers, rows, errors: parsed.errors };
+}
+
+function parseSpreadsheet(buffer: Buffer) {
+  const workbook = XLSX.read(buffer, { type: "buffer", cellDates: true });
+  const sheetName = workbook.SheetNames[0];
+  if (!sheetName) {
+    throw new ValidationError("Spreadsheet has no sheets");
+  }
+  const sheet = workbook.Sheets[sheetName];
+  const matrix = XLSX.utils.sheet_to_json<(string | number | boolean | Date | null | undefined)[]>(
+    sheet,
+    { header: 1, defval: "", raw: false },
+  );
+
+  if (!matrix.length) {
+    throw new ValidationError("Spreadsheet is empty");
+  }
+
+  const headerRow = (matrix[0] ?? []).map((cell) => stringifyCell(cell));
+  const headers = headerRow.filter(Boolean);
+  if (headers.length === 0) {
+    throw new ValidationError("Spreadsheet must include a header row");
+  }
+
+  const rows: CsvRow[] = [];
+  for (let i = 1; i < matrix.length; i += 1) {
+    const cells = matrix[i] ?? [];
+    const row: CsvRow = {};
+    let hasValue = false;
+    for (let col = 0; col < headers.length; col += 1) {
+      const header = headers[col]!;
+      const value = stringifyCell(cells[col]);
+      row[header] = value;
+      if (value) hasValue = true;
+    }
+    if (hasValue) rows.push(row);
+  }
+
+  return { headers, rows };
+}
+
+function rowsToCsv(headers: string[], rows: CsvRow[]) {
+  return Papa.unparse({
+    fields: headers,
+    data: rows.map((row) => headers.map((header) => row[header] ?? "")),
+  });
+}
+
+function parseCsv(content: string) {
+  return parseDelimitedText(content);
+}
+
+/** Accept CSV / TSV / TXT / Excel and normalize to CSV text for the import pipeline. */
+function parseImportUpload(filename: string, buffer: Buffer) {
+  const ext = fileExtension(filename);
+  if (!SUPPORTED_IMPORT_EXTENSIONS.includes(ext as (typeof SUPPORTED_IMPORT_EXTENSIONS)[number])) {
+    throw new ValidationError(
+      `Unsupported file type (${ext || "unknown"}). Use .csv, .tsv, .txt, .xlsx, or .xls`,
+    );
+  }
+
+  if (ext === ".xlsx" || ext === ".xls") {
+    const { headers, rows } = parseSpreadsheet(buffer);
+    return { headers, rows, csvText: rowsToCsv(headers, rows) };
+  }
+
+  const text = buffer.toString("utf8").replace(/^\uFEFF/, "");
+  const delimiter = ext === ".tsv" ? "\t" : ext === ".txt" ? undefined : ",";
+  const { headers, rows } = parseDelimitedText(text, delimiter);
+  return { headers, rows, csvText: rowsToCsv(headers, rows) };
 }
 
 function mapRow(row: CsvRow, mapping: Record<string, string | null>) {
@@ -91,18 +221,15 @@ export async function createImportUpload(params: {
 }) {
   const buffer = Buffer.isBuffer(params.content) ? params.content : Buffer.from(params.content, "utf8");
   if (buffer.byteLength > MAX_UPLOAD_BYTES) {
-    throw new ValidationError("CSV must be 10MB or smaller");
+    throw new ValidationError("Import file must be 10MB or smaller");
   }
 
-  const text = buffer.toString("utf8");
-  const { headers, rows } = parseCsv(text);
+  const { headers, rows, csvText } = parseImportUpload(params.filename, buffer);
   if (rows.length === 0) {
-    throw new ValidationError("CSV has no data rows");
+    throw new ValidationError("File has no data rows");
   }
 
-  const dir = importsDir(params.organizationId);
-  await mkdir(dir, { recursive: true });
-
+  // Always persist CSV in DB — required on Vercel where disk is ephemeral/read-only.
   const importRecord = await prisma.contactImport.create({
     data: {
       organizationId: params.organizationId,
@@ -115,11 +242,19 @@ export async function createImportUpload(params: {
         headers,
         rows: rows.slice(0, 20),
       },
+      fileContent: csvText,
     },
   });
 
-  const filePath = path.join(dir, `${importRecord.id}.csv`);
-  await writeFile(filePath, text, "utf8");
+  let filePath: string | null = null;
+  try {
+    const dir = importsDir(params.organizationId);
+    await mkdir(dir, { recursive: true });
+    filePath = path.join(dir, `${importRecord.id}.csv`);
+    await writeFile(filePath, csvText, "utf8");
+  } catch (error) {
+    log.warn({ err: error }, "Import disk cache skipped; using database fileContent");
+  }
 
   const updated = await prisma.contactImport.update({
     where: { id: importRecord.id },
@@ -138,7 +273,7 @@ export async function createImportUpload(params: {
     metadata: { filename: params.filename, rows: rows.length },
   });
 
-  return updated;
+  return sanitizeImportForClient(updated);
 }
 
 export async function getImport(organizationId: string, importId: string) {
@@ -148,6 +283,10 @@ export async function getImport(organizationId: string, importId: string) {
   });
   if (!record) throw new NotFoundError("Import not found");
   return record;
+}
+
+export async function getImportForClient(organizationId: string, importId: string) {
+  return sanitizeImportForClient(await getImport(organizationId, importId));
 }
 
 export async function analyzeImport(params: {
@@ -161,9 +300,7 @@ export async function analyzeImport(params: {
   }
 
   const record = await getImport(params.organizationId, params.importId);
-  if (!record.filePath) throw new ValidationError("Import file missing");
-
-  const content = await readFile(record.filePath, "utf8");
+  const content = await loadImportCsv(record);
   const { rows } = parseCsv(content);
 
   const emails = new Set<string>();
@@ -239,7 +376,7 @@ export async function analyzeImport(params: {
     },
   });
 
-  return { import: updated, analysis };
+  return { import: sanitizeImportForClient(updated), analysis };
 }
 
 export async function startImport(params: {
@@ -315,14 +452,13 @@ export async function startImport(params: {
     log.warn({ err: error }, "Redis/BullMQ unavailable — processing import inline");
   }
 
-  // Process inline when Redis is unavailable, or for small files for snappy local UX.
+  // Process inline when Redis is unavailable, or for small files for snappy UX.
+  // On Vercel, waitUntil keeps the work alive after the action response returns.
   if (!queued || (record.totalRows ?? 0) <= INLINE_ROW_THRESHOLD) {
-    void processContactImport(params.importId).catch((err) => {
-      log.error({ err, importId: params.importId }, "Import processing failed");
-    });
+    await scheduleImportProcessing(params.importId);
   }
 
-  return updated;
+  return sanitizeImportForClient(updated);
 }
 
 const inFlightImports = new Set<string>();
@@ -343,11 +479,11 @@ export async function processContactImport(importId: string) {
     if (claimed.count === 0) return;
 
     const record = await prisma.contactImport.findUnique({ where: { id: importId } });
-    if (!record || !record.filePath) return;
+    if (!record) return;
 
     const mapping = (record.mapping ?? {}) as Record<string, string | null>;
     const options = importOptionsSchema.parse(record.options ?? {});
-    const content = await readFile(record.filePath, "utf8");
+    const content = await loadImportCsv(record);
     const { rows } = parseCsv(content);
 
     const errors: ImportErrorRow[] = [];

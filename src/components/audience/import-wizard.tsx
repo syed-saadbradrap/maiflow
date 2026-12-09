@@ -125,6 +125,9 @@ function StepIndicator({ current }: { current: StepId }) {
 
 // ── Upload Step ───────────────────────────────────────────────────────────────
 
+const IMPORT_ACCEPT =
+  ".csv,.tsv,.txt,.xlsx,.xls,text/csv,text/tab-separated-values,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 function UploadStep({
   onUploaded,
 }: {
@@ -132,11 +135,10 @@ function UploadStep({
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  function uploadFile(file: File) {
     setError(null);
     const fd = new FormData();
     fd.append("file", file);
@@ -150,37 +152,58 @@ function UploadStep({
     });
   }
 
+  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    uploadFile(file);
+  }
+
   return (
     <div className="space-y-6">
       <div className="text-center">
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
           <Upload className="h-7 w-7 text-emerald-600" />
         </div>
-        <h2 className="text-lg font-semibold text-slate-900">Upload your CSV</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Upload your contacts file</h2>
         <p className="mt-1 text-sm text-slate-500">
           Maximum 10MB. First row must be a header row.
         </p>
       </div>
 
       <div
-        className="cursor-pointer rounded-xl border-2 border-dashed border-slate-200 p-10 text-center transition-colors hover:border-emerald-300 hover:bg-emerald-50/30"
+        className={`cursor-pointer rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
+          dragOver
+            ? "border-emerald-400 bg-emerald-50/50"
+            : "border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/30"
+        }`}
         onClick={() => inputRef.current?.click()}
         onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          const file = e.dataTransfer.files?.[0];
+          if (file) uploadFile(file);
+        }}
         role="button"
         tabIndex={0}
       >
         <input
           ref={inputRef}
           type="file"
-          accept=".csv,text/csv"
+          accept={IMPORT_ACCEPT}
           className="hidden"
           onChange={handleFile}
           disabled={pending}
         />
         <p className="text-sm font-medium text-slate-700">
-          {pending ? "Uploading…" : "Click to browse or drag a CSV here"}
+          {pending ? "Uploading…" : "Click to browse or drag a file here"}
         </p>
-        <p className="mt-1 text-xs text-slate-400">Supported: .csv</p>
+        <p className="mt-1 text-xs text-slate-400">Supported: .csv, .tsv, .txt, .xlsx, .xls</p>
       </div>
 
       {error && (
@@ -219,7 +242,7 @@ function MappingStep({
       <div>
         <h2 className="text-lg font-semibold text-slate-900">Map columns</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Match each CSV column to a contact field. Only Email is required.
+          Match each file column to a contact field. Only Email is required.
         </p>
       </div>
 

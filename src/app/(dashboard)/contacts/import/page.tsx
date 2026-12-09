@@ -36,7 +36,7 @@ export default function ImportPage() {
         </Button>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Import contacts</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Upload a CSV to bulk-import contacts into your workspace.
+          Upload CSV, Excel, or TSV to bulk-import contacts into your workspace.
         </p>
       </div>
       <Suspense fallback={<div className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white" />}>

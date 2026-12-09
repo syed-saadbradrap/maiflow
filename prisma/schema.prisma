@@ -597,6 +597,8 @@ model ContactImport {
   createdById    String?
   filename       String
   filePath       String?
+  /// Normalized CSV payload kept in DB so imports work on serverless (no writable disk).
+  fileContent    String?             @db.Text
   status         ContactImportStatus @default(pending)
   totalRows      Int                 @default(0)
   processedRows  Int                 @default(0)

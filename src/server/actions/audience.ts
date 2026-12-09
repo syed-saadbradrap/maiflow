@@ -55,7 +55,7 @@ import {
 import {
   analyzeImport,
   createImportUpload,
-  getImport,
+  getImportForClient,
   startImport,
 } from "@/server/services/imports";
 
@@ -500,7 +500,7 @@ export async function uploadImportAction(formData: FormData) {
     const workspace = await requireWorkspace();
     const file = formData.get("file");
     if (!(file instanceof File)) {
-      return { ok: false as const, message: "CSV file is required", code: "VALIDATION_ERROR" };
+      return { ok: false as const, message: "Import file is required", code: "VALIDATION_ERROR" };
     }
     const content = Buffer.from(await file.arrayBuffer());
     const data = await createImportUpload({
@@ -552,7 +552,7 @@ export async function startImportAction(importId: string, mapping: unknown, opti
 export async function getImportAction(importId: string) {
   try {
     const workspace = await requireWorkspace();
-    const data = await getImport(workspace.organizationId, importId);
+    const data = await getImportForClient(workspace.organizationId, importId);
     return { ok: true as const, data };
   } catch (error) {
     return actionError(error);
