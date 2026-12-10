@@ -19,6 +19,19 @@ export async function removeScheduledCampaignJob(campaignId: string, runAt: Date
   }
 }
 
+async function runInBackground(work: Promise<unknown>, label: string, campaignId: string) {
+  const run = work.catch((err) => {
+    log.error({ err, campaignId }, `${label} failed`);
+  });
+  try {
+    const { waitUntil } = await import("@vercel/functions");
+    waitUntil(run);
+  } catch {
+    // Local / non-Vercel: keep the process alive by awaiting.
+    await run;
+  }
+}
+
 export async function enqueueCampaignDispatch(params: {
   organizationId: string;
   campaignId: string;
@@ -36,8 +49,9 @@ export async function enqueueCampaignDispatch(params: {
     });
   } catch (error) {
     log.warn({ err: error, campaignId: params.campaignId }, "BullMQ unavailable — dispatching inline");
-    // Await inline fallback so callers do not race a second dispatch while Redis is down.
-    await dispatchCampaign(payload);
+    // Atomic claim already happened in confirmAndSend; return to the client immediately
+    // and finish materialize+send in the background (same pattern as contact imports).
+    await runInBackground(dispatchCampaign(payload), "Inline campaign dispatch", params.campaignId);
   }
 }
 
@@ -84,6 +98,7 @@ export async function enqueueRecipientBatch(params: {
   } catch (error) {
     log.warn({ err: error, campaignId: params.campaignId }, "BullMQ unavailable — sending batch inline");
     const { processRecipientBatch } = await import("@/server/services/campaign-send");
+    // Nested inside dispatch: await so the parent waitUntil covers the full send.
     await processRecipientBatch(payload);
   }
 }

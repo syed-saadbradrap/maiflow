@@ -218,7 +218,10 @@ export async function processRecipientBatch(params: {
       settings.campaignRatePerSecond ??
       10,
   );
-  const delayMs = Math.ceil(1000 / rateLimit);
+  // Pace by earliest next-send time so SMTP latency counts toward the rate window
+  // (no fixed sleep after every email, and nothing after the last one).
+  const minIntervalMs = Math.ceil(1000 / rateLimit);
+  let nextAllowedAt = 0;
 
   const recipients = await prisma.campaignRecipient.findMany({
     where: {
@@ -229,6 +232,26 @@ export async function processRecipientBatch(params: {
     },
   });
 
+  const contactIds = [
+    ...new Set(recipients.map((r) => r.contactId).filter((id): id is string => Boolean(id))),
+  ];
+  const contacts =
+    contactIds.length > 0
+      ? await prisma.contact.findMany({
+          where: { id: { in: contactIds }, organizationId: params.organizationId },
+          select: { id: true, status: true, suppressed: true, consentStatus: true },
+        })
+      : [];
+  const contactById = new Map(contacts.map((c) => [c.id, c]));
+
+  const { assertSubscriptionUsable } = await import("@/server/services/entitlements");
+  const { getUsageSnapshot, incrementEmailUsage } = await import("@/server/services/usage");
+  const { dispatchOutboundWebhookEvent } = await import("@/server/services/outbound-webhooks");
+
+  await assertSubscriptionUsable(params.organizationId);
+  const usage = await getUsageSnapshot(params.organizationId);
+  let remainingPlanEmails = Math.max(0, usage.limits.emailLimit - usage.emailsSent);
+
   const retryableRecipientIds: string[] = [];
   const dailyLimit = providerRecord.dailyLimit;
   let remainingToday: number | null = null;
@@ -238,7 +261,18 @@ export async function processRecipientBatch(params: {
     remainingToday = Math.max(0, dailyLimit - sentToday);
   }
 
-  for (const recipient of recipients) {
+  const PAUSE_CHECK_EVERY = 8;
+  let usageSuccesses = 0;
+
+  async function bumpCampaign(
+    data: Parameters<typeof prisma.campaign.update>[0]["data"],
+  ) {
+    await prisma.campaign.update({ where: { id: campaign.id }, data });
+  }
+
+  for (let index = 0; index < recipients.length; index++) {
+    const recipient = recipients[index]!;
+
     if (remainingToday !== null && remainingToday <= 0) {
       await prisma.campaignRecipient.update({
         where: { id: recipient.id },
@@ -247,35 +281,37 @@ export async function processRecipientBatch(params: {
           skipReason: `Provider daily limit reached (${dailyLimit}/day)`,
         },
       });
-      await prisma.campaign.update({
-        where: { id: campaign.id },
-        data: {
-          skippedCount: { increment: 1 },
-          processedCount: { increment: 1 },
-          queuedCount: { decrement: 1 },
-        },
+      await bumpCampaign({
+        skippedCount: { increment: 1 },
+        processedCount: { increment: 1 },
+        queuedCount: { decrement: 1 },
       });
       continue;
     }
-    const latestCampaign = await prisma.campaign.findUnique({ where: { id: campaign.id } });
-    if (!latestCampaign || ["paused", "cancelled"].includes(latestCampaign.status)) {
-      await prisma.campaignRecipient.updateMany({
-        where: {
-          campaignId: campaign.id,
-          organizationId: params.organizationId,
-          status: "sending",
-        },
-        data: { status: "queued", sendingAt: null },
+
+    if (index % PAUSE_CHECK_EVERY === 0) {
+      const latestCampaign = await prisma.campaign.findUnique({
+        where: { id: campaign.id },
+        select: { status: true },
       });
-      return;
+      if (!latestCampaign || ["paused", "cancelled"].includes(latestCampaign.status)) {
+        await prisma.campaignRecipient.updateMany({
+          where: {
+            campaignId: campaign.id,
+            organizationId: params.organizationId,
+            status: "sending",
+          },
+          data: { status: "queued", sendingAt: null },
+        });
+        if (usageSuccesses > 0) {
+          await incrementEmailUsage(params.organizationId, usageSuccesses);
+        }
+        return;
+      }
     }
 
-    // Re-check contact suppression right before send
     if (recipient.contactId) {
-      const contact = await prisma.contact.findFirst({
-        where: { id: recipient.contactId, organizationId: params.organizationId },
-        select: { status: true, suppressed: true, consentStatus: true },
-      });
+      const contact = contactById.get(recipient.contactId);
       if (
         !contact ||
         contact.suppressed ||
@@ -289,17 +325,36 @@ export async function processRecipientBatch(params: {
             skipReason: "Contact became ineligible before send",
           },
         });
-        await prisma.campaign.update({
-          where: { id: campaign.id },
-          data: {
-            skippedCount: { increment: 1 },
-            processedCount: { increment: 1 },
-            queuedCount: { decrement: 1 },
-          },
+        await bumpCampaign({
+          skippedCount: { increment: 1 },
+          processedCount: { increment: 1 },
+          queuedCount: { decrement: 1 },
         });
         continue;
       }
     }
+
+    if (remainingPlanEmails <= 0) {
+      await prisma.campaignRecipient.update({
+        where: { id: recipient.id },
+        data: {
+          status: "failed",
+          lastError: "Email plan limit reached",
+        },
+      });
+      await bumpCampaign({
+        emailsFailed: { increment: 1 },
+        processedCount: { increment: 1 },
+        queuedCount: { decrement: 1 },
+      });
+      continue;
+    }
+
+    const waitMs = nextAllowedAt - Date.now();
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+    const sendSlotStart = Date.now();
 
     await prisma.campaignRecipient.update({
       where: { id: recipient.id },
@@ -349,29 +404,6 @@ export async function processRecipientBatch(params: {
         })
       : undefined;
 
-    const { assertWithinEmailLimit } = await import("@/server/services/entitlements");
-    const { incrementEmailUsage } = await import("@/server/services/usage");
-    try {
-      await assertWithinEmailLimit(params.organizationId);
-    } catch (error) {
-      await prisma.campaignRecipient.update({
-        where: { id: recipient.id },
-        data: {
-          status: "failed",
-          lastError: error instanceof Error ? error.message : "Email plan limit reached",
-        },
-      });
-      await prisma.campaign.update({
-        where: { id: campaign.id },
-        data: {
-          emailsFailed: { increment: 1 },
-          processedCount: { increment: 1 },
-          queuedCount: { decrement: 1 },
-        },
-      });
-      continue;
-    }
-
     const result = await provider.send({
       to: {
         email: recipient.email,
@@ -398,35 +430,39 @@ export async function processRecipientBatch(params: {
       idempotencyKey: recipient.idempotencyKey,
     });
 
-    if (result.success) {
-      await prisma.campaignRecipient.update({
-        where: { id: recipient.id },
-        data: {
-          status: "sent",
-          providerMessageId: result.messageId,
-          sentAt: new Date(),
-          lastError: null,
-        },
-      });
-      await prisma.campaign.update({
-        where: { id: campaign.id },
-        data: {
-          emailsSent: { increment: 1 },
-          processedCount: { increment: 1 },
-          queuedCount: { decrement: 1 },
-        },
-      });
-      if (remainingToday !== null) remainingToday -= 1;
-      await incrementEmailUsage(params.organizationId);
+    nextAllowedAt = sendSlotStart + minIntervalMs;
 
-      await recordCampaignSentEvent({
+    if (result.success) {
+      await prisma.$transaction([
+        prisma.campaignRecipient.update({
+          where: { id: recipient.id },
+          data: {
+            status: "sent",
+            providerMessageId: result.messageId,
+            sentAt: new Date(),
+            lastError: null,
+          },
+        }),
+        prisma.campaign.update({
+          where: { id: campaign.id },
+          data: {
+            emailsSent: { increment: 1 },
+            processedCount: { increment: 1 },
+            queuedCount: { decrement: 1 },
+          },
+        }),
+      ]);
+      if (remainingToday !== null) remainingToday -= 1;
+      remainingPlanEmails -= 1;
+      usageSuccesses += 1;
+
+      void recordCampaignSentEvent({
         organizationId: params.organizationId,
         campaignId: campaign.id,
         recipientId: recipient.id,
         contactId: recipient.contactId,
-      });
+      }).catch((err) => log.warn({ err, recipientId: recipient.id }, "Failed to record sent event"));
 
-      const { dispatchOutboundWebhookEvent } = await import("@/server/services/outbound-webhooks");
       void dispatchOutboundWebhookEvent({
         organizationId: params.organizationId,
         eventType: "campaign.sent",
@@ -440,30 +476,36 @@ export async function processRecipientBatch(params: {
       // Development provider has no ESP delivery webhook — treat successful local
       // sends as delivered for analytics continuity.
       if (providerRecord.type === "development" || process.env.ANALYTICS_MARK_DEV_DELIVERED === "true") {
-        await recordCampaignDeliveredEvent({
+        void recordCampaignDeliveredEvent({
           organizationId: params.organizationId,
           campaignId: campaign.id,
           recipientId: recipient.id,
           contactId: recipient.contactId,
-        });
+        }).catch((err) =>
+          log.warn({ err, recipientId: recipient.id }, "Failed to record delivered event"),
+        );
       }
 
       if (recipient.contactId) {
-        await prisma.contact.update({
-          where: { id: recipient.contactId },
-          data: { lastActivityAt: new Date() },
-        });
-        await prisma.contactEvent.create({
-          data: {
-            organizationId: params.organizationId,
-            contactId: recipient.contactId,
-            type: "campaign_sent",
-            title: "Campaign email sent",
-            description: campaign.name,
-            campaignId: campaign.id,
-            metadata: { recipientId: recipient.id, messageId: result.messageId },
-          },
-        });
+        void Promise.all([
+          prisma.contact.update({
+            where: { id: recipient.contactId },
+            data: { lastActivityAt: new Date() },
+          }),
+          prisma.contactEvent.create({
+            data: {
+              organizationId: params.organizationId,
+              contactId: recipient.contactId,
+              type: "campaign_sent",
+              title: "Campaign email sent",
+              description: campaign.name,
+              campaignId: campaign.id,
+              metadata: { recipientId: recipient.id, messageId: result.messageId },
+            },
+          }),
+        ]).catch((err) =>
+          log.warn({ err, contactId: recipient.contactId }, "Failed to update contact activity"),
+        );
       }
     } else {
       const nextAttempts = recipient.attempts + 1;
@@ -479,20 +521,17 @@ export async function processRecipientBatch(params: {
       if (failedStatus === "queued") {
         retryableRecipientIds.push(recipient.id);
       } else {
-        await prisma.campaign.update({
-          where: { id: campaign.id },
-          data: {
-            emailsFailed: { increment: 1 },
-            processedCount: { increment: 1 },
-            queuedCount: { decrement: 1 },
-          },
+        await bumpCampaign({
+          emailsFailed: { increment: 1 },
+          processedCount: { increment: 1 },
+          queuedCount: { decrement: 1 },
         });
       }
     }
+  }
 
-    if (delayMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-    }
+  if (usageSuccesses > 0) {
+    await incrementEmailUsage(params.organizationId, usageSuccesses);
   }
 
   if (retryableRecipientIds.length > 0) {
