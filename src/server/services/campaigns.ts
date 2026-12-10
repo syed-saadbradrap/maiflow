@@ -588,6 +588,109 @@ export async function resumeCampaign(params: {
   return getCampaign(params.organizationId, params.campaignId);
 }
 
+export async function retryFailedCampaignRecipients(params: {
+  organizationId: string;
+  userId: string;
+  campaignId: string;
+}) {
+  const existing = await getCampaign(params.organizationId, params.campaignId);
+  if (!["sent", "failed", "paused"].includes(existing.status)) {
+    throw new ValidationError(
+      "Retry failed is only available after a campaign has finished, failed, or been paused",
+    );
+  }
+
+  const failed = await prisma.campaignRecipient.findMany({
+    where: {
+      campaignId: params.campaignId,
+      organizationId: params.organizationId,
+      status: "failed",
+    },
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+  if (failed.length === 0) {
+    throw new ValidationError("No failed recipients to retry");
+  }
+
+  const settings = await prisma.organizationSettings.findUnique({
+    where: { organizationId: params.organizationId },
+  });
+  const batchSize = settings?.campaignBatchSize ?? 100;
+
+  await prisma.campaignRecipient.updateMany({
+    where: {
+      id: { in: failed.map((row) => row.id) },
+      organizationId: params.organizationId,
+      campaignId: params.campaignId,
+    },
+    data: {
+      status: "queued",
+      lastError: null,
+      failedAt: null,
+      sendingAt: null,
+      attempts: 0,
+    },
+  });
+
+  const [queuedCount, emailsSent, emailsFailed, skippedCount, processedCount] = await Promise.all([
+    prisma.campaignRecipient.count({
+      where: { campaignId: params.campaignId, status: "queued" },
+    }),
+    prisma.campaignRecipient.count({
+      where: { campaignId: params.campaignId, status: "sent" },
+    }),
+    prisma.campaignRecipient.count({
+      where: { campaignId: params.campaignId, status: "failed" },
+    }),
+    prisma.campaignRecipient.count({
+      where: { campaignId: params.campaignId, status: "skipped" },
+    }),
+    prisma.campaignRecipient.count({
+      where: {
+        campaignId: params.campaignId,
+        status: { in: ["sent", "failed", "skipped", "cancelled"] },
+      },
+    }),
+  ]);
+
+  await prisma.campaign.update({
+    where: { id: params.campaignId },
+    data: {
+      status: "sending",
+      queuedCount,
+      emailsSent,
+      emailsFailed,
+      skippedCount,
+      processedCount,
+      sendCompletedAt: null,
+      pausedAt: null,
+      sendStartedAt: existing.sendStartedAt ?? new Date(),
+    },
+  });
+
+  const { enqueueRecipientBatch } = await import("@/server/services/campaign-queue");
+  for (let i = 0; i < failed.length; i += batchSize) {
+    const recipientIds = failed.slice(i, i + batchSize).map((row) => row.id);
+    await enqueueRecipientBatch({
+      organizationId: params.organizationId,
+      campaignId: params.campaignId,
+      recipientIds,
+    });
+  }
+
+  await writeAuditLog({
+    action: "campaign.retry_failed",
+    organizationId: params.organizationId,
+    userId: params.userId,
+    resourceType: "campaign",
+    resourceId: params.campaignId,
+    metadata: { retried: failed.length },
+  });
+
+  return getCampaign(params.organizationId, params.campaignId);
+}
+
 export async function cancelCampaign(params: {
   organizationId: string;
   userId: string;

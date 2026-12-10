@@ -25,6 +25,7 @@ import {
   pauseCampaign,
   previewCampaignAudience,
   resumeCampaign,
+  retryFailedCampaignRecipients,
   scheduleCampaign,
   updateCampaign,
 } from "@/server/services/campaigns";
@@ -215,6 +216,21 @@ export async function resumeCampaignAction(campaignId: string) {
   try {
     const workspace = await requireWorkspacePermission("campaigns:send");
     const data = await resumeCampaign({
+      organizationId: workspace.organizationId,
+      userId: workspace.session.user.id,
+      campaignId,
+    });
+    revalidateCampaigns(campaignId);
+    return { ok: true as const, data };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function retryFailedCampaignAction(campaignId: string) {
+  try {
+    const workspace = await requireWorkspacePermission("campaigns:send");
+    const data = await retryFailedCampaignRecipients({
       organizationId: workspace.organizationId,
       userId: workspace.session.user.id,
       campaignId,

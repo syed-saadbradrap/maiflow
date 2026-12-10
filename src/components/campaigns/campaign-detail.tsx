@@ -11,6 +11,7 @@ import {
   Pencil,
   Play,
   RefreshCw,
+  RotateCcw,
   Send,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -47,6 +48,7 @@ import {
   getCampaignProgressAction,
   pauseCampaignAction,
   resumeCampaignAction,
+  retryFailedCampaignAction,
   scheduleCampaignAction,
 } from "@/server/actions/campaigns";
 
@@ -286,6 +288,28 @@ export function CampaignDetail({
             >
               <Pause className="mr-2 h-4 w-4" />
               Pause
+            </Button>
+          ) : null}
+          {progress.emailsFailed > 0 &&
+          ["sent", "failed", "paused"].includes(progress.status) ? (
+            <Button
+              disabled={pending}
+              onClick={() =>
+                startTransition(async () => {
+                  const result = await retryFailedCampaignAction(campaign.id);
+                  if (!result.ok) {
+                    toast.error(result.message ?? "Could not retry failed emails");
+                    return;
+                  }
+                  toast.success(`Retrying ${progress.emailsFailed} failed emails`);
+                  const next = await getCampaignProgressAction(campaign.id);
+                  if (next.ok) setProgress(next.data);
+                  router.refresh();
+                })
+              }
+            >
+              <RotateCcw className="mr-2 h-4 w-4" />
+              Retry failed ({formatNumber(progress.emailsFailed)})
             </Button>
           ) : null}
           {canControl ? (
