@@ -4,7 +4,7 @@ import { createSegment, listSegments } from "@/server/services/segments";
 
 export async function GET(request: Request) {
   return withApiAuth(request, "segments:read", async (auth) => {
-    const segments = await listSegments(auth.organizationId);
+    const segments = await listSegments(auth.organizationId, { withCounts: true });
     return apiJson({ items: segments });
   });
 }

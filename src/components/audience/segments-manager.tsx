@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Plus, Pencil, Trash2, PieChart, Eye, X } from "lucide-react";
 import { toast } from "sonner";
@@ -29,10 +29,12 @@ import {
   updateSegmentAction,
   deleteSegmentAction,
   previewSegmentAction,
+  listSegmentsAction,
 } from "@/server/actions/audience";
 import type { SegmentRules } from "@/lib/validations/audience";
 import { contactStatuses, consentStatuses } from "@/lib/validations/audience";
 import { formatDate } from "@/lib/utils/format";
+import { useLiveCollection } from "@/hooks/use-live-collection";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -802,25 +804,37 @@ function DeleteSegmentDialog({
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export function SegmentsManager({ initialSegments, tags, lists }: SegmentsManagerProps) {
-  const [segments, setSegments] = useState<SegmentRecord[]>(initialSegments);
+  const countById = useRef(
+    new Map(initialSegments.map((segment) => [segment.id, segment.matchedCount])),
+  );
+  const { items: segments, refresh, upsert, remove } = useLiveCollection<SegmentRecord>(
+    initialSegments,
+    async () => {
+      // Skip expensive per-segment counts on soft refresh; keep last known counts.
+      const result = await listSegmentsAction({ withCounts: false });
+      if (!result.ok) return null;
+      return result.data.map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        rules: s.rules as SegmentRecord["rules"],
+        matchedCount: countById.current.get(s.id) ?? 0,
+        createdAt: new Date(s.createdAt).toISOString(),
+      }));
+    },
+  );
   const [showCreate, setShowCreate] = useState(false);
   const [editSegment, setEditSegment] = useState<SegmentRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SegmentRecord | null>(null);
 
   function handleSaved(saved: SegmentRecord) {
-    setSegments((prev) => {
-      const idx = prev.findIndex((s) => s.id === saved.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = saved;
-        return next;
-      }
-      return [...prev, saved];
-    });
+    countById.current.set(saved.id, saved.matchedCount);
+    upsert(saved);
   }
 
   function handleDeleted(id: string) {
-    setSegments((prev) => prev.filter((s) => s.id !== id));
+    countById.current.delete(id);
+    remove(id);
   }
 
   return (

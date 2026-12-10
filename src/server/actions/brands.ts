@@ -13,9 +13,14 @@ import {
 } from "@/server/services/brands";
 
 function revalidateBrands() {
-  revalidatePath("/dashboard");
-  revalidatePath("/settings/brands");
-  revalidatePath("/campaigns/new");
+  for (const path of [
+    "/dashboard",
+    "/settings/brands",
+    "/campaigns",
+    "/campaigns/new",
+  ]) {
+    revalidatePath(path);
+  }
 }
 
 export async function listBrandsAction() {

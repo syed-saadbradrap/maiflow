@@ -22,7 +22,9 @@ import {
   createListAction,
   renameListAction,
   deleteListAction,
+  listListsAction,
 } from "@/server/actions/audience";
+import { useLiveCollection } from "@/hooks/use-live-collection";
 
 type ListRecord = {
   id: string;
@@ -191,25 +193,31 @@ function DeleteListDialog({
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export function ListsManager({ initialLists }: ListsManagerProps) {
-  const [lists, setLists] = useState<ListRecord[]>(initialLists);
+  const { items: lists, refresh, upsert, remove } = useLiveCollection<ListRecord>(
+    initialLists,
+    async () => {
+      const result = await listListsAction();
+      if (!result.ok) return null;
+      return result.data.map((l) => ({
+        id: l.id,
+        name: l.name,
+        description: l.description,
+        _count: { members: l._count.members },
+      }));
+    },
+  );
   const [showCreate, setShowCreate] = useState(false);
   const [editList, setEditList] = useState<ListRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ListRecord | null>(null);
 
   function handleSaved(saved: ListRecord) {
-    setLists((prev) => {
-      const idx = prev.findIndex((l) => l.id === saved.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = saved;
-        return next;
-      }
-      return [...prev, saved];
-    });
+    upsert(saved);
+    void refresh();
   }
 
   function handleDeleted(id: string) {
-    setLists((prev) => prev.filter((l) => l.id !== id));
+    remove(id);
+    void refresh();
   }
 
   return (

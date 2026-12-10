@@ -18,7 +18,7 @@ async function NewCampaignContent() {
   const [lists, tags, segments, brands, providers, settings] = await Promise.all([
     listLists(workspace.organizationId),
     listTags(workspace.organizationId),
-    listSegments(workspace.organizationId),
+    listSegments(workspace.organizationId, { withCounts: false }),
     listBrands(workspace.organizationId),
     listEmailProviders(workspace.organizationId),
     prisma.organizationSettings.findUnique({

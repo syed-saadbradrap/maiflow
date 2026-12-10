@@ -11,7 +11,7 @@ export const instant = false;
 async function SegmentsContent() {
   const workspace = await requireWorkspace();
   const [segments, tags, lists] = await Promise.all([
-    listSegments(workspace.organizationId),
+    listSegments(workspace.organizationId, { withCounts: true }),
     listTags(workspace.organizationId),
     listLists(workspace.organizationId),
   ]);

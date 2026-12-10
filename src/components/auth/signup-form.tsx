@@ -9,6 +9,7 @@ import { signupSchema } from "@/lib/validations/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/auth/password-input";
 
 export function SignupForm() {
   const router = useRouter();
@@ -94,7 +95,7 @@ export function SignupForm() {
       </div>
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
-        <Input id="password" name="password" type="password" required autoComplete="new-password" />
+        <PasswordInput id="password" name="password" required autoComplete="new-password" />
         <p className="text-xs text-slate-500">At least 8 characters with a letter and a number.</p>
       </div>
       <Button type="submit" className="w-full" disabled={pending}>

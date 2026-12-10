@@ -60,11 +60,20 @@ import {
 } from "@/server/services/imports";
 
 function revalidateAudience() {
-  // Do not revalidatePath list pages (/contacts, /lists, …) here.
-  // Those screens own UI in client state; revalidating remounts them with a
-  // stale RSC payload under Cache Components and hides the just-saved row
-  // until a hard browser refresh.
-  revalidatePath("/dashboard");
+  // Invalidate related routes so soft navigation / router.refresh get fresh data.
+  // Managers also refetch via list*Action so the open page updates immediately.
+  for (const path of [
+    "/dashboard",
+    "/audience",
+    "/contacts",
+    "/lists",
+    "/tags",
+    "/segments",
+    "/campaigns",
+    "/campaigns/new",
+  ]) {
+    revalidatePath(path);
+  }
 }
 
 export async function listContactsAction(raw: unknown) {
@@ -412,11 +421,39 @@ export async function removeTagsAction(contactId: string, tagIds: string[]) {
   }
 }
 
-export async function listSegmentsAction() {
+export async function listSegmentsAction(options?: { withCounts?: boolean }) {
   try {
     const workspace = await requireWorkspace();
-    const data = await listSegments(workspace.organizationId);
+    const data = await listSegments(workspace.organizationId, {
+      withCounts: options?.withCounts === true,
+    });
     return { ok: true as const, data };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+/** One round-trip for campaign/contact pickers (id+name only — fast). */
+export async function getAudiencePickerOptionsAction() {
+  try {
+    const workspace = await requireWorkspace();
+    const [lists, tags, segments] = await Promise.all([
+      listLists(workspace.organizationId),
+      listTags(workspace.organizationId),
+      listSegments(workspace.organizationId, { withCounts: false }),
+    ]);
+    return {
+      ok: true as const,
+      data: {
+        lists: lists.map((l) => ({ id: l.id, name: l.name })),
+        tags: tags.map((t) => ({
+          id: t.id,
+          name: t.name,
+          color: t.color ?? "#16a34a",
+        })),
+        segments: segments.map((s) => ({ id: s.id, name: s.name })),
+      },
+    };
   } catch (error) {
     return actionError(error);
   }

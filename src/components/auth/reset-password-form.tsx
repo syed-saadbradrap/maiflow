@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import { authClient } from "@/lib/auth/client";
 import { resetPasswordSchema } from "@/lib/validations/auth";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/auth/password-input";
 
 export function ResetPasswordForm() {
   const router = useRouter();
@@ -60,7 +60,7 @@ export function ResetPasswordForm() {
     <form onSubmit={onSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="password">New password</Label>
-        <Input id="password" name="password" type="password" required autoComplete="new-password" />
+        <PasswordInput id="password" name="password" required autoComplete="new-password" />
       </div>
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Updating..." : "Update password"}

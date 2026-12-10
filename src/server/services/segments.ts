@@ -5,11 +5,19 @@ import { segmentRulesToWhere } from "@/lib/audience/segments";
 import type { SegmentRules } from "@/lib/validations/audience";
 import { writeAuditLog } from "@/server/audit";
 
-export async function listSegments(organizationId: string) {
+export async function listSegments(
+  organizationId: string,
+  options?: { withCounts?: boolean },
+) {
   const segments = await prisma.segment.findMany({
     where: { organizationId },
     orderBy: { name: "asc" },
   });
+
+  // Counts are expensive (one query per segment). Skip by default for fast lists/dropdowns.
+  if (!options?.withCounts) {
+    return segments.map((segment) => ({ ...segment, matchedCount: 0 }));
+  }
 
   const withCounts = await Promise.all(
     segments.map(async (segment) => {

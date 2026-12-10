@@ -22,9 +22,11 @@ import {
 import {
   createBrandAction,
   deleteBrandAction,
+  listBrandsAction,
   setDefaultBrandAction,
   updateBrandAction,
 } from "@/server/actions/brands";
+import { useLiveCollection } from "@/hooks/use-live-collection";
 
 type BrandRecord = {
   id: string;
@@ -294,37 +296,37 @@ function DeleteBrandDialog({
 }
 
 export function BrandsManager({ initialBrands, canWrite }: BrandsManagerProps) {
-  const [brands, setBrands] = useState<BrandRecord[]>(initialBrands);
+  const { items: brands, setItems: setBrands, refresh, upsert, remove } =
+    useLiveCollection<BrandRecord>(initialBrands, async () => {
+      const result = await listBrandsAction();
+      if (!result.ok) return null;
+      return result.data.map((b) => ({
+        id: b.id,
+        name: b.name,
+        fromName: b.fromName,
+        fromEmail: b.fromEmail,
+        replyToEmail: b.replyToEmail,
+        companyName: b.companyName,
+        mailingAddress: b.mailingAddress,
+        isDefault: b.isDefault,
+      }));
+    });
   const [showCreate, setShowCreate] = useState(false);
   const [editBrand, setEditBrand] = useState<BrandRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BrandRecord | null>(null);
   const [pendingDefault, startDefaultTransition] = useTransition();
 
   function handleSaved(saved: BrandRecord) {
-    setBrands((prev) => {
-      const clearedDefaults = saved.isDefault
-        ? prev.map((b) => ({ ...b, isDefault: b.id === saved.id }))
-        : prev;
-      const idx = clearedDefaults.findIndex((b) => b.id === saved.id);
-      if (idx >= 0) {
-        const next = [...clearedDefaults];
-        next[idx] = saved;
-        return next;
-      }
-      return saved.isDefault
-        ? [...clearedDefaults.map((b) => ({ ...b, isDefault: false })), saved]
-        : [...clearedDefaults, saved];
-    });
+    upsert(saved);
+    if (saved.isDefault) {
+      setBrands((prev) => prev.map((b) => ({ ...b, isDefault: b.id === saved.id })));
+    }
+    void refresh();
   }
 
   function handleDeleted(id: string) {
-    setBrands((prev) => {
-      const remaining = prev.filter((b) => b.id !== id);
-      if (remaining.length > 0 && !remaining.some((b) => b.isDefault)) {
-        return remaining.map((b, i) => (i === 0 ? { ...b, isDefault: true } : b));
-      }
-      return remaining;
-    });
+    remove(id);
+    void refresh();
   }
 
   function handleSetDefault(brand: BrandRecord) {
@@ -336,6 +338,7 @@ export function BrandsManager({ initialBrands, canWrite }: BrandsManagerProps) {
         setBrands((prev) =>
           prev.map((b) => ({ ...b, isDefault: b.id === brand.id })),
         );
+        void refresh();
       } else {
         toast.error(result.message ?? "Could not set default brand");
       }

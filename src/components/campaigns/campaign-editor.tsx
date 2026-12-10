@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -26,6 +26,8 @@ import {
   previewAudienceAction,
   updateCampaignAction,
 } from "@/server/actions/campaigns";
+import { getAudiencePickerOptionsAction } from "@/server/actions/audience";
+import { listBrandsAction } from "@/server/actions/brands";
 
 type Option = { id: string; name: string };
 
@@ -97,10 +99,10 @@ function toggleId(ids: string[], id: string, checked: boolean) {
 export function CampaignEditor({
   mode,
   campaignId,
-  lists,
-  tags,
-  segments,
-  brands,
+  lists: initialLists,
+  tags: initialTags,
+  segments: initialSegments,
+  brands: initialBrands,
   providers,
   defaults,
   initial,
@@ -109,6 +111,53 @@ export function CampaignEditor({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [estimate, setEstimate] = useState<AudienceEstimate | null>(null);
+  const [lists, setLists] = useState(initialLists);
+  const [tags, setTags] = useState(initialTags);
+  const [segments, setSegments] = useState(initialSegments);
+  const [brands, setBrands] = useState(initialBrands);
+
+  useEffect(() => {
+    let cancelled = false;
+    let lastFetch = Date.now();
+    const STALE_MS = 45_000;
+
+    async function refreshOptions(force = false) {
+      if (!force && Date.now() - lastFetch < STALE_MS) return;
+      const [pickerResult, brandsResult] = await Promise.all([
+        getAudiencePickerOptionsAction(),
+        listBrandsAction(),
+      ]);
+      if (cancelled) return;
+      lastFetch = Date.now();
+      if (pickerResult.ok) {
+        setLists(pickerResult.data.lists);
+        setTags(pickerResult.data.tags.map((t) => ({ id: t.id, name: t.name })));
+        setSegments(pickerResult.data.segments);
+      }
+      if (brandsResult.ok) {
+        setBrands(
+          brandsResult.data.map((b) => ({
+            id: b.id,
+            name: b.name,
+            fromName: b.fromName,
+            fromEmail: b.fromEmail,
+            replyToEmail: b.replyToEmail,
+            isDefault: b.isDefault,
+          })),
+        );
+      }
+    }
+
+    // SSR props paint first — only soft-refresh when user returns to the tab.
+    function onVisibility() {
+      if (document.visibilityState === "visible") void refreshOptions(false);
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
 
   const [name, setName] = useState(initial?.name ?? "");
   const [subject, setSubject] = useState(initial?.subject ?? "");

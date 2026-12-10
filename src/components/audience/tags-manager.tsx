@@ -17,7 +17,13 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
-import { createTagAction, updateTagAction, deleteTagAction } from "@/server/actions/audience";
+import {
+  createTagAction,
+  updateTagAction,
+  deleteTagAction,
+  listTagsAction,
+} from "@/server/actions/audience";
+import { useLiveCollection } from "@/hooks/use-live-collection";
 
 type TagRecord = {
   id: string;
@@ -211,25 +217,31 @@ function DeleteTagDialog({
 }
 
 export function TagsManager({ initialTags }: TagsManagerProps) {
-  const [tags, setTags] = useState<TagRecord[]>(initialTags);
+  const { items: tags, refresh, upsert, remove } = useLiveCollection<TagRecord>(
+    initialTags,
+    async () => {
+      const result = await listTagsAction();
+      if (!result.ok) return null;
+      return result.data.map((t) => ({
+        id: t.id,
+        name: t.name,
+        color: t.color ?? "#16a34a",
+        _count: { contacts: t._count.contacts },
+      }));
+    },
+  );
   const [showCreate, setShowCreate] = useState(false);
   const [editTag, setEditTag] = useState<TagRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TagRecord | null>(null);
 
   function handleSaved(saved: TagRecord) {
-    setTags((prev) => {
-      const idx = prev.findIndex((t) => t.id === saved.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = saved;
-        return next;
-      }
-      return [...prev, saved];
-    });
+    upsert(saved);
+    void refresh();
   }
 
   function handleDeleted(id: string) {
-    setTags((prev) => prev.filter((t) => t.id !== id));
+    remove(id);
+    void refresh();
   }
 
   return (

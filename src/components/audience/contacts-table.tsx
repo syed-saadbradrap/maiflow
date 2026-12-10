@@ -61,6 +61,7 @@ import {
   deleteContactsAction,
   bulkTagContactsAction,
   bulkListContactsAction,
+  getAudiencePickerOptionsAction,
 } from "@/server/actions/audience";
 import { formatDate } from "@/lib/utils/format";
 import { contactStatuses, consentStatuses } from "@/lib/validations/audience";
@@ -464,8 +465,26 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
   const [showDelete, setShowDelete] = useState(false);
   const [showTag, setShowTag] = useState(false);
   const [showList, setShowList] = useState(false);
-  const [tags] = useState<TagOption[]>(initialTags);
-  const [lists] = useState<ListOption[]>(initialLists);
+  const [tags, setTags] = useState<TagOption[]>(initialTags);
+  const [lists, setLists] = useState<ListOption[]>(initialLists);
+
+  const lastOptionsFetch = useRef(Date.now());
+  const refreshAudienceOptions = useCallback(async (force = false) => {
+    if (!force && Date.now() - lastOptionsFetch.current < 45_000) return;
+    const result = await getAudiencePickerOptionsAction();
+    if (!result.ok) return;
+    lastOptionsFetch.current = Date.now();
+    setLists(result.data.lists);
+    setTags(result.data.tags);
+  }, []);
+
+  useEffect(() => {
+    function onVisibility() {
+      if (document.visibilityState === "visible") void refreshAudienceOptions(false);
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [refreshAudienceOptions]);
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestFiltersRef = useRef(filters);
@@ -659,7 +678,13 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
               Export
             </a>
           </Button>
-          <Button size="sm" onClick={() => setShowAdd(true)}>
+          <Button
+            size="sm"
+            onClick={() => {
+              void refreshAudienceOptions(true);
+              setShowAdd(true);
+            }}
+          >
             <Plus className="h-4 w-4" />
             Add contact
           </Button>
@@ -673,11 +698,25 @@ export function ContactsTable({ initialData, initialTags, initialLists }: Contac
             {selected.length} selected
           </span>
           <div className="ml-auto flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setShowTag(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void refreshAudienceOptions(true);
+                setShowTag(true);
+              }}
+            >
               <Tag className="h-3.5 w-3.5" />
               Add tags
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setShowList(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void refreshAudienceOptions(true);
+                setShowList(true);
+              }}
+            >
               <List className="h-3.5 w-3.5" />
               Add to list
             </Button>
