@@ -19,6 +19,11 @@ export const metadata: Metadata = {
     template: "%s · MailFlow",
   },
   description: "Professional multi-tenant email marketing platform",
+  applicationName: "MailFlow",
+  icons: {
+    icon: [{ url: "/icon", type: "image/png" }],
+    apple: [{ url: "/apple-icon", type: "image/png" }],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
