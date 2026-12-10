@@ -15,6 +15,8 @@ export class SmtpEmailProvider implements EmailProvider {
 
   constructor(private readonly secrets: SmtpSecrets) {
     const secure = secrets.encryption === "ssl" || secrets.port === 465;
+    // Pool one authenticated session for the whole batch. Without this, Nodemailer
+    // opens a new SMTP login per message and Gmail returns 454 "Too many login attempts".
     this.transporter = nodemailer.createTransport({
       host: secrets.host,
       port: secrets.port,
@@ -27,6 +29,11 @@ export class SmtpEmailProvider implements EmailProvider {
             }
           : undefined,
       requireTLS: secrets.encryption === "tls",
+      pool: true,
+      maxConnections: 1,
+      maxMessages: Infinity,
+      rateDelta: 1000,
+      rateLimit: 5,
     });
   }
 
@@ -55,11 +62,18 @@ export class SmtpEmailProvider implements EmailProvider {
         accepted: true,
       };
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "SMTP send failed";
+      const authThrottled = /too many login attempts|454\s*4\.7\.0|temporary authentication failure/i.test(
+        errorMessage,
+      );
       return {
         success: false,
-        errorCode: "SMTP_SEND_FAILED",
-        errorMessage: error instanceof Error ? error.message : "SMTP send failed",
-        retryable: true,
+        errorCode: authThrottled ? "SMTP_AUTH_THROTTLED" : "SMTP_SEND_FAILED",
+        errorMessage: authThrottled
+          ? "Gmail temporarily blocked SMTP login (too many auth attempts). Wait 15–30 minutes, then Retry send."
+          : errorMessage,
+        // Immediate retries make Gmail throttle worse — treat as hard fail for this pass.
+        retryable: authThrottled ? false : true,
       };
     }
   }

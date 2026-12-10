@@ -535,8 +535,10 @@ export async function processRecipientBatch(params: {
         );
       }
     } else {
+      const authThrottled = result.errorCode === "SMTP_AUTH_THROTTLED";
       const nextAttempts = recipient.attempts + 1;
-      const failedStatus = result.retryable && nextAttempts < 3 ? "queued" : "failed";
+      const failedStatus =
+        !authThrottled && result.retryable && nextAttempts < 3 ? "queued" : "failed";
       await prisma.campaignRecipient.update({
         where: { id: recipient.id },
         data: {
@@ -553,6 +555,30 @@ export async function processRecipientBatch(params: {
           processedCount: { increment: 1 },
           queuedCount: { decrement: 1 },
         });
+      }
+
+      // Gmail login throttle: stop the batch so we do not burn the rest of the audience.
+      if (authThrottled) {
+        log.warn(
+          { campaignId: campaign.id, recipientId: recipient.id },
+          "SMTP auth throttled — pausing remaining recipients for later retry",
+        );
+        await prisma.campaignRecipient.updateMany({
+          where: {
+            campaignId: campaign.id,
+            organizationId: params.organizationId,
+            status: "sending",
+          },
+          data: { status: "queued", sendingAt: null },
+        });
+        await prisma.campaign.update({
+          where: { id: campaignId },
+          data: { status: "paused", pausedAt: new Date() },
+        });
+        if (usageSuccesses > 0) {
+          await incrementEmailUsage(params.organizationId, usageSuccesses);
+        }
+        return;
       }
     }
   }
