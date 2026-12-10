@@ -203,11 +203,12 @@ export async function processRecipientBatch(params: {
     throw new Error("Mailing address missing");
   }
 
-  const providerRecord =
-    campaign.providerConfig ??
-    (await prisma.emailProviderConfig.findFirst({
+  let providerRecord = campaign.providerConfig;
+  if (!providerRecord || !providerRecord.isActive) {
+    providerRecord = await prisma.emailProviderConfig.findFirst({
       where: { organizationId: params.organizationId, isActive: true, isDefault: true },
-    }));
+    });
+  }
   if (!providerRecord) {
     throw new Error("No active provider");
   }
@@ -536,33 +537,21 @@ export async function processRecipientBatch(params: {
       }
     } else {
       const authThrottled = result.errorCode === "SMTP_AUTH_THROTTLED";
-      const nextAttempts = recipient.attempts + 1;
-      const failedStatus =
-        !authThrottled && result.retryable && nextAttempts < 3 ? "queued" : "failed";
-      await prisma.campaignRecipient.update({
-        where: { id: recipient.id },
-        data: {
-          status: failedStatus,
-          lastError: result.errorMessage ?? "Send failed",
-          failedAt: failedStatus === "failed" ? new Date() : null,
-        },
-      });
-      if (failedStatus === "queued") {
-        retryableRecipientIds.push(recipient.id);
-      } else {
-        await bumpCampaign({
-          emailsFailed: { increment: 1 },
-          processedCount: { increment: 1 },
-          queuedCount: { decrement: 1 },
-        });
-      }
-
-      // Gmail login throttle: stop the batch so we do not burn the rest of the audience.
+      // Gmail login throttle: re-queue this recipient + pause so Resume can finish later.
       if (authThrottled) {
         log.warn(
           { campaignId: campaign.id, recipientId: recipient.id },
           "SMTP auth throttled — pausing remaining recipients for later retry",
         );
+        await prisma.campaignRecipient.update({
+          where: { id: recipient.id },
+          data: {
+            status: "queued",
+            lastError: result.errorMessage ?? "Send failed",
+            sendingAt: null,
+            failedAt: null,
+          },
+        });
         await prisma.campaignRecipient.updateMany({
           where: {
             campaignId: campaign.id,
@@ -579,6 +568,26 @@ export async function processRecipientBatch(params: {
           await incrementEmailUsage(params.organizationId, usageSuccesses);
         }
         return;
+      }
+
+      const nextAttempts = recipient.attempts + 1;
+      const failedStatus = result.retryable && nextAttempts < 3 ? "queued" : "failed";
+      await prisma.campaignRecipient.update({
+        where: { id: recipient.id },
+        data: {
+          status: failedStatus,
+          lastError: result.errorMessage ?? "Send failed",
+          failedAt: failedStatus === "failed" ? new Date() : null,
+        },
+      });
+      if (failedStatus === "queued") {
+        retryableRecipientIds.push(recipient.id);
+      } else {
+        await bumpCampaign({
+          emailsFailed: { increment: 1 },
+          processedCount: { increment: 1 },
+          queuedCount: { decrement: 1 },
+        });
       }
     }
   }

@@ -74,7 +74,8 @@ async function scheduleImportProcessing(importId: string) {
     const { waitUntil } = await import("@vercel/functions");
     waitUntil(run);
   } catch {
-    void run;
+    // Local / non-Vercel: await so the import finishes before the process exits.
+    await run;
   }
 }
 
