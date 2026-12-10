@@ -536,11 +536,22 @@ export async function resumeCampaign(params: {
   userId: string;
   campaignId: string;
 }) {
+  const existing = await getCampaign(params.organizationId, params.campaignId);
+  // Allow recovery of a stuck send (worker crashed before any successful SMTP).
+  const stuckSending =
+    existing.status === "sending" &&
+    existing.emailsSent === 0 &&
+    existing.processedCount === 0;
+  if (existing.status !== "paused" && !stuckSending) {
+    throw new ValidationError("Only paused or stuck campaigns can be resumed");
+  }
+
   const claimed = await prisma.campaign.updateMany({
     where: {
       id: params.campaignId,
       organizationId: params.organizationId,
-      status: "paused",
+      status: stuckSending ? "sending" : "paused",
+      ...(stuckSending ? { emailsSent: 0, processedCount: 0 } : {}),
     },
     data: {
       status: "queued",
@@ -548,8 +559,17 @@ export async function resumeCampaign(params: {
     },
   });
   if (claimed.count === 0) {
-    throw new ValidationError("Only paused campaigns can be resumed");
+    throw new ValidationError("Only paused or stuck campaigns can be resumed");
   }
+
+  await prisma.campaignRecipient.updateMany({
+    where: {
+      campaignId: params.campaignId,
+      organizationId: params.organizationId,
+      status: "sending",
+    },
+    data: { status: "queued", sendingAt: null },
+  });
 
   await enqueueCampaignDispatch({
     organizationId: params.organizationId,

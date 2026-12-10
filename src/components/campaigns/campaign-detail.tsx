@@ -266,13 +266,16 @@ export function CampaignDetail({
               Cancel schedule
             </Button>
           ) : null}
-          {progress.status === "paused" ? (
+          {progress.status === "paused" ||
+          (progress.status === "sending" &&
+            progress.emailsSent === 0 &&
+            progress.processedCount === 0) ? (
             <Button
               disabled={pending}
               onClick={() => run(() => resumeCampaignAction(campaign.id), "Campaign resumed")}
             >
               <Play className="mr-2 h-4 w-4" />
-              Resume
+              {progress.status === "sending" ? "Retry send" : "Resume"}
             </Button>
           ) : null}
           {["queued", "sending"].includes(progress.status) ? (

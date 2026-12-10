@@ -54,6 +54,16 @@ export async function dispatchCampaign(params: {
     },
   });
 
+  // Reclaim orphans left by a crashed inline send (e.g. tracking upsert failure).
+  await prisma.campaignRecipient.updateMany({
+    where: {
+      campaignId: campaign.id,
+      organizationId: params.organizationId,
+      status: "sending",
+    },
+    data: { status: "queued", sendingAt: null },
+  });
+
   // Materialize recipients in streaming batches (idempotent via unique email / idempotency key).
   // Also runs on resume so a pause mid-materialization can finish safely.
   const audienceConfig = (campaign.audienceConfig ?? {
@@ -389,11 +399,16 @@ export async function processRecipientBatch(params: {
       enabled: process.env.EMAIL_TRACKING_ENABLED !== "false",
     });
     if (tracked.links.length) {
-      await ensureCampaignLinks({
-        organizationId: params.organizationId,
-        campaignId: campaign.id,
-        links: tracked.links,
-      });
+      try {
+        await ensureCampaignLinks({
+          organizationId: params.organizationId,
+          campaignId: campaign.id,
+          links: tracked.links,
+        });
+      } catch (err) {
+        // Never block SMTP send on tracking-link bookkeeping.
+        log.warn({ err, recipientId: recipient.id }, "ensureCampaignLinks failed — continuing send");
+      }
     }
     const html = tracked.html;
 
@@ -405,31 +420,42 @@ export async function processRecipientBatch(params: {
         })
       : undefined;
 
-    const result = await provider.send({
-      to: {
-        email: recipient.email,
-        name: [personalization.first_name, personalization.last_name].filter(Boolean).join(" ") || undefined,
-      },
-      from: {
-        email: campaign.fromEmail ?? settings.fromEmail ?? "noreply@mailflow.local",
-        name: campaign.fromName ?? settings.fromName ?? "MailFlow",
-      },
-      replyTo: campaign.replyToEmail
-        ? { email: campaign.replyToEmail }
-        : settings.replyToEmail
-          ? { email: settings.replyToEmail }
-          : undefined,
-      subject,
-      html,
-      text,
-      headers: buildListUnsubscribeHeaders(unsubscribeUrl),
-      tags: {
-        campaignId: campaign.id,
-        recipientId: recipient.id,
-        organizationId: params.organizationId,
-      },
-      idempotencyKey: recipient.idempotencyKey,
-    });
+    let result;
+    try {
+      result = await provider.send({
+        to: {
+          email: recipient.email,
+          name:
+            [personalization.first_name, personalization.last_name].filter(Boolean).join(" ") ||
+            undefined,
+        },
+        from: {
+          email: campaign.fromEmail ?? settings.fromEmail ?? "noreply@mailflow.local",
+          name: campaign.fromName ?? settings.fromName ?? "MailFlow",
+        },
+        replyTo: campaign.replyToEmail
+          ? { email: campaign.replyToEmail }
+          : settings.replyToEmail
+            ? { email: settings.replyToEmail }
+            : undefined,
+        subject,
+        html,
+        text,
+        headers: buildListUnsubscribeHeaders(unsubscribeUrl),
+        tags: {
+          campaignId: campaign.id,
+          recipientId: recipient.id,
+          organizationId: params.organizationId,
+        },
+        idempotencyKey: recipient.idempotencyKey,
+      });
+    } catch (err) {
+      result = {
+        success: false as const,
+        errorMessage: err instanceof Error ? err.message : "Send failed",
+        retryable: true,
+      };
+    }
 
     nextAllowedAt = sendSlotStart + minIntervalMs;
 

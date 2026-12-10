@@ -24,13 +24,14 @@ export async function ensureCampaignLinks(params: {
   campaignId: string;
   links: Array<{ id: string; url: string }>;
 }) {
+  // Upsert by (campaignId, url) only. Do NOT reuse the URL fingerprint as the
+  // primary key — fingerprints collide across campaigns and crash create with P2002.
   for (const link of params.links) {
     await prisma.campaignLink.upsert({
       where: {
         campaignId_url: { campaignId: params.campaignId, url: link.url },
       },
       create: {
-        id: link.id,
         organizationId: params.organizationId,
         campaignId: params.campaignId,
         url: link.url,
