@@ -263,11 +263,12 @@ export async function processRecipientBatch(params: {
 
   const PAUSE_CHECK_EVERY = 8;
   let usageSuccesses = 0;
+  const campaignId = campaign.id;
 
   async function bumpCampaign(
     data: Parameters<typeof prisma.campaign.update>[0]["data"],
   ) {
-    await prisma.campaign.update({ where: { id: campaign.id }, data });
+    await prisma.campaign.update({ where: { id: campaignId }, data });
   }
 
   for (let index = 0; index < recipients.length; index++) {
