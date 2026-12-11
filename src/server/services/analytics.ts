@@ -210,7 +210,7 @@ export async function getCampaignReport(organizationId: string, campaignId: stri
   });
   if (!campaign) throw new NotFoundError("Campaign not found");
 
-  const [links, recentEvents, recipientStats] = await Promise.all([
+  const [links, recentEvents, recipientStats, openers, clickers] = await Promise.all([
     prisma.campaignLink.findMany({
       where: { organizationId, campaignId },
       orderBy: { totalClicks: "desc" },
@@ -225,7 +225,47 @@ export async function getCampaignReport(organizationId: string, campaignId: stri
       where: { organizationId, campaignId },
       _count: { _all: true },
     }),
+    prisma.campaignRecipient.findMany({
+      where: { organizationId, campaignId, openedAt: { not: null } },
+      select: {
+        id: true,
+        email: true,
+        openedAt: true,
+        openCount: true,
+        clickedAt: true,
+        clickCount: true,
+      },
+      orderBy: { openedAt: "desc" },
+      take: 200,
+    }),
+    prisma.campaignRecipient.findMany({
+      where: { organizationId, campaignId, clickedAt: { not: null } },
+      select: {
+        id: true,
+        email: true,
+        clickedAt: true,
+        clickCount: true,
+      },
+      orderBy: { clickedAt: "desc" },
+      take: 200,
+    }),
   ]);
+
+  const eventRecipientIds = [
+    ...new Set(
+      recentEvents
+        .map((event) => event.recipientId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const eventRecipients =
+    eventRecipientIds.length > 0
+      ? await prisma.campaignRecipient.findMany({
+          where: { id: { in: eventRecipientIds }, organizationId },
+          select: { id: true, email: true },
+        })
+      : [];
+  const emailByRecipientId = new Map(eventRecipients.map((row) => [row.id, row.email]));
 
   const audienceConfig = (campaign.audienceConfig ?? {}) as Record<string, unknown>;
 
@@ -261,6 +301,8 @@ export async function getCampaignReport(organizationId: string, campaignId: stri
       totalClicks: link.totalClicks,
       uniqueClicks: link.uniqueClicks,
     })),
+    openers,
+    clickers,
     recipientStats: Object.fromEntries(
       recipientStats.map((item) => [item.status, item._count._all]),
     ),
@@ -270,7 +312,7 @@ export async function getCampaignReport(organizationId: string, campaignId: stri
       isUnique: event.isUnique,
       url: event.url,
       createdAt: event.createdAt,
-      // No email / raw IP exposed
+      email: event.recipientId ? emailByRecipientId.get(event.recipientId) ?? null : null,
       contactId: event.contactId,
       recipientId: event.recipientId,
     })),

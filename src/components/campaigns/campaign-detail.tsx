@@ -60,6 +60,10 @@ type RecipientRow = {
   attempts: number;
   lastError: string | null;
   sentAt: string | null;
+  openedAt: string | null;
+  openCount: number;
+  clickedAt: string | null;
+  clickCount: number;
 };
 
 type ProgressSnapshot = {
@@ -420,10 +424,28 @@ export function CampaignDetail({
                   <div>
                     <p className="text-sm font-medium text-slate-900">{recipient.email}</p>
                     <p className="text-xs text-slate-500">
-                      {recipient.skipReason || recipient.lastError || formatDateTime(recipient.sentAt)}
+                      {recipient.skipReason ||
+                        recipient.lastError ||
+                        (recipient.openedAt
+                          ? `Opened ${formatDateTime(recipient.openedAt)}${
+                              recipient.openCount > 1 ? ` · ${recipient.openCount}×` : ""
+                            }`
+                          : null) ||
+                        (recipient.clickedAt
+                          ? `Clicked ${formatDateTime(recipient.clickedAt)}`
+                          : null) ||
+                        formatDateTime(recipient.sentAt)}
                     </p>
                   </div>
-                  <Badge variant="outline">{recipient.status}</Badge>
+                  <div className="flex flex-wrap items-center justify-end gap-1">
+                    {recipient.openedAt ? (
+                      <Badge variant="secondary">Opened</Badge>
+                    ) : null}
+                    {recipient.clickedAt ? (
+                      <Badge variant="secondary">Clicked</Badge>
+                    ) : null}
+                    <Badge variant="outline">{recipient.status}</Badge>
+                  </div>
                 </div>
               ))}
             </div>

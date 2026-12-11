@@ -37,11 +37,26 @@ export type CampaignReportData = {
     audienceConfig: Record<string, unknown>;
   };
   links: Array<{ id: string; url: string; totalClicks: number; uniqueClicks: number }>;
+  openers: Array<{
+    id: string;
+    email: string;
+    openedAt: string | null;
+    openCount: number;
+    clickedAt: string | null;
+    clickCount: number;
+  }>;
+  clickers: Array<{
+    id: string;
+    email: string;
+    clickedAt: string | null;
+    clickCount: number;
+  }>;
   recentEvents: Array<{
     id: string;
     type: string;
     isUnique: boolean;
     url: string | null;
+    email: string | null;
     createdAt: string;
   }>;
   privacyNote: string;
@@ -160,6 +175,79 @@ export function CampaignReportView({ report }: { report: CampaignReportData }) {
       </section>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-900">Who opened</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Recipients whose tracking pixel loaded (may include privacy proxies).
+        </p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+                <th className="px-2 py-2">Email</th>
+                <th className="px-2 py-2">First open</th>
+                <th className="px-2 py-2">Opens</th>
+                <th className="px-2 py-2">Clicks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.openers.length === 0 ? (
+                <tr>
+                  <td className="px-2 py-4 text-slate-500" colSpan={4}>
+                    No opens tracked yet. Opens appear after someone loads the email images.
+                  </td>
+                </tr>
+              ) : (
+                report.openers.map((row) => (
+                  <tr key={row.id} className="border-b border-slate-50">
+                    <td className="px-2 py-2 text-slate-800">{row.email}</td>
+                    <td className="px-2 py-2 text-slate-600">
+                      {row.openedAt ? formatDateTime(row.openedAt) : "—"}
+                    </td>
+                    <td className="px-2 py-2">{formatNumber(row.openCount)}</td>
+                    <td className="px-2 py-2">{formatNumber(row.clickCount)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-900">Who clicked</h2>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+                <th className="px-2 py-2">Email</th>
+                <th className="px-2 py-2">First click</th>
+                <th className="px-2 py-2">Clicks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.clickers.length === 0 ? (
+                <tr>
+                  <td className="px-2 py-4 text-slate-500" colSpan={3}>
+                    No clicks tracked yet.
+                  </td>
+                </tr>
+              ) : (
+                report.clickers.map((row) => (
+                  <tr key={row.id} className="border-b border-slate-50">
+                    <td className="px-2 py-2 text-slate-800">{row.email}</td>
+                    <td className="px-2 py-2 text-slate-600">
+                      {row.clickedAt ? formatDateTime(row.clickedAt) : "—"}
+                    </td>
+                    <td className="px-2 py-2">{formatNumber(row.clickCount)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-900">Recent tracking events</h2>
         <div className="mt-3 space-y-2">
           {report.recentEvents.length === 0 ? (
@@ -171,7 +259,10 @@ export function CampaignReportView({ report }: { report: CampaignReportData }) {
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2 text-sm"
               >
                 <div>
-                  <div className="font-medium text-slate-900">{event.type}</div>
+                  <div className="font-medium text-slate-900">
+                    {event.type}
+                    {event.email ? ` · ${event.email}` : ""}
+                  </div>
                   <div className="text-xs text-slate-500">
                     {formatDateTime(event.createdAt)}
                     {event.url ? ` · ${event.url}` : ""}

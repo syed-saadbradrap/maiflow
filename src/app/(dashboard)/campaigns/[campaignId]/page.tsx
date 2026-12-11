@@ -56,6 +56,10 @@ async function CampaignDetailContent({ campaignId }: { campaignId: string }) {
           attempts: recipient.attempts,
           lastError: recipient.lastError,
           sentAt: recipient.sentAt?.toISOString() ?? null,
+          openedAt: recipient.openedAt?.toISOString() ?? null,
+          openCount: recipient.openCount,
+          clickedAt: recipient.clickedAt?.toISOString() ?? null,
+          clickCount: recipient.clickCount,
         })),
       }}
       providers={providers.map((p) => ({ id: p.id, name: p.name, type: p.type }))}
