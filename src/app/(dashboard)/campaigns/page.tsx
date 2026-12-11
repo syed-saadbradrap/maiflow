@@ -1,5 +1,4 @@
-﻿import { Suspense } from "react";
-import { requireWorkspace } from "@/lib/auth/session";
+﻿import { requireWorkspace } from "@/lib/auth/session";
 import { listCampaigns } from "@/server/services/campaigns";
 import { CampaignsTable } from "@/components/campaigns/campaigns-table";
 import type { AudienceConfig } from "@/lib/validations/campaigns";
@@ -16,32 +15,10 @@ function audienceLabel(config: unknown) {
   return parts.length ? parts.join(" · ") : "Not set";
 }
 
-async function CampaignsContent() {
+export default async function CampaignsPage() {
   const workspace = await requireWorkspace();
   const campaigns = await listCampaigns(workspace.organizationId);
 
-  return (
-    <CampaignsTable
-      campaigns={campaigns.map((campaign) => ({
-        id: campaign.id,
-        name: campaign.name,
-        subject: campaign.subject,
-        status: campaign.status,
-        recipientCount: campaign.recipientCount,
-        emailsSent: campaign.emailsSent,
-        createdAt: campaign.createdAt.toISOString(),
-        scheduledAt: campaign.scheduledAt?.toISOString() ?? null,
-        audienceLabel: audienceLabel(campaign.audienceConfig),
-      }))}
-    />
-  );
-}
-
-function CampaignsSkeleton() {
-  return <div className="h-96 animate-pulse rounded-xl border border-slate-200 bg-white" />;
-}
-
-export default function CampaignsPage() {
   return (
     <div className="space-y-6">
       <div>
@@ -50,9 +27,19 @@ export default function CampaignsPage() {
           Create, schedule, and monitor bulk email campaigns for this workspace.
         </p>
       </div>
-      <Suspense fallback={<CampaignsSkeleton />}>
-        <CampaignsContent />
-      </Suspense>
+      <CampaignsTable
+        campaigns={campaigns.map((campaign) => ({
+          id: campaign.id,
+          name: campaign.name,
+          subject: campaign.subject,
+          status: campaign.status,
+          recipientCount: campaign.recipientCount,
+          emailsSent: campaign.emailsSent,
+          createdAt: campaign.createdAt.toISOString(),
+          scheduledAt: campaign.scheduledAt?.toISOString() ?? null,
+          audienceLabel: audienceLabel(campaign.audienceConfig),
+        }))}
+      />
     </div>
   );
 }

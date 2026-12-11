@@ -16,6 +16,7 @@ function asDocument(value: unknown): EmailDocument {
 }
 
 export async function listTemplates(organizationId: string, category?: string) {
+  // Omit editorJson — gallery only needs a compact html preview, not the full document tree.
   return prisma.emailTemplate.findMany({
     where: {
       organizationId,
@@ -23,6 +24,21 @@ export async function listTemplates(organizationId: string, category?: string) {
       ...(category ? { category: category as EmailTemplateCategory } : {}),
     },
     orderBy: [{ isSystem: "desc" }, { updatedAt: "desc" }],
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      subject: true,
+      previewText: true,
+      htmlContent: true,
+      thumbnailUrl: true,
+      category: true,
+      isSystem: true,
+      isArchived: true,
+      createdById: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
 }
 

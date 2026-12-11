@@ -37,10 +37,22 @@ async function assertProviderInWorkspace(
 }
 
 export async function listCampaigns(organizationId: string) {
+  // Never select htmlContent / textContent / editorJson here — large visual
+  // campaigns stall the /campaigns RSC stream and leave the list on a skeleton.
   return prisma.campaign.findMany({
     where: { organizationId },
     orderBy: { updatedAt: "desc" },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      subject: true,
+      status: true,
+      recipientCount: true,
+      emailsSent: true,
+      createdAt: true,
+      updatedAt: true,
+      scheduledAt: true,
+      audienceConfig: true,
       providerConfig: { select: { id: true, name: true, type: true } },
     },
   });
