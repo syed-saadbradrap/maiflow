@@ -75,7 +75,11 @@ export async function enqueueScheduledCampaign(params: {
   } catch (error) {
     log.warn(
       { err: error, campaignId: params.campaignId },
-      "BullMQ unavailable — scheduled campaign will not auto-fire without a worker/redis",
+      "BullMQ unavailable — cannot schedule campaign without Redis",
+    );
+    const { ValidationError } = await import("@/lib/errors");
+    throw new ValidationError(
+      "Scheduling needs Redis/queue. Use Send now, or configure REDIS_URL for scheduled sends.",
     );
   }
 }

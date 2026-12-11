@@ -323,6 +323,9 @@ export async function scheduleCampaign(params: {
     requestedCount: estimate.eligibleCount,
   });
 
+  const previousStatus = existing.status;
+  const previousScheduledAt = existing.scheduledAt;
+
   const campaign = await prisma.campaign.update({
     where: { id: params.campaignId },
     data: {
@@ -333,11 +336,23 @@ export async function scheduleCampaign(params: {
     },
   });
 
-  await enqueueScheduledCampaign({
-    organizationId: params.organizationId,
-    campaignId: campaign.id,
-    runAt: when,
-  });
+  try {
+    await enqueueScheduledCampaign({
+      organizationId: params.organizationId,
+      campaignId: campaign.id,
+      runAt: when,
+    });
+  } catch (error) {
+    // Roll back so the UI does not show "scheduled" when nothing will fire.
+    await prisma.campaign.update({
+      where: { id: params.campaignId },
+      data: {
+        status: previousStatus,
+        scheduledAt: previousScheduledAt,
+      },
+    });
+    throw error;
+  }
 
   await writeAuditLog({
     action: "campaign.scheduled",
