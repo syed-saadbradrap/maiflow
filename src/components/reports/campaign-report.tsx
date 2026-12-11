@@ -192,8 +192,8 @@ export function CampaignReportView({ report }: { report: CampaignReportData }) {
         <h2 className="text-sm font-semibold text-slate-900">Engagement funnel</h2>
         <div className="mt-4 space-y-3">
           <FunnelRow label="Sent / delivered" value={funnel.sent} max={funnelMax} />
-          <FunnelRow label="Unique opens" value={funnel.uniqueOpens} max={funnelMax} />
-          <FunnelRow label="Unique clicks" value={funnel.uniqueClicks} max={funnelMax} />
+          <FunnelRow label="People who opened" value={funnel.uniqueOpens} max={funnelMax} />
+          <FunnelRow label="People who clicked" value={funnel.uniqueClicks} max={funnelMax} />
           <FunnelRow label="Not opened yet" value={funnel.notOpened} max={funnelMax} muted />
         </div>
       </section>
@@ -202,15 +202,23 @@ export function CampaignReportView({ report }: { report: CampaignReportData }) {
         <Stat label="Queued" value={formatNumber(c.queued)} />
         <Stat label="Sent" value={formatNumber(c.sent)} />
         <Stat label="Delivered" value={formatNumber(c.delivered)} />
-        <Stat label="Opens / unique" value={`${formatNumber(c.opens)} / ${formatNumber(c.uniqueOpens)}`} />
-        <Stat label="Clicks / unique" value={`${formatNumber(c.clicks)} / ${formatNumber(c.uniqueClicks)}`} />
+        <Stat
+          label="People who opened"
+          value={formatNumber(c.uniqueOpens)}
+          hint={`${formatNumber(c.opens)} total opens`}
+        />
+        <Stat
+          label="People who clicked"
+          value={formatNumber(c.uniqueClicks)}
+          hint={`${formatNumber(c.clicks)} total clicks`}
+        />
         <Stat label="Bounces (hard/soft)" value={`${formatNumber(c.hardBounces)} / ${formatNumber(c.softBounces)}`} />
         <Stat label="Unsubscribes" value={formatNumber(c.unsubscribes)} />
         <Stat label="Complaints" value={formatNumber(c.complaints)} />
-        <Stat label="Open rate" value={formatPercent(c.openRate)} />
-        <Stat label="Click rate" value={formatPercent(c.clickRate)} />
+        <Stat label="% who opened" value={formatPercent(c.openRate)} />
+        <Stat label="% who clicked" value={formatPercent(c.clickRate)} />
         <Stat label="Bounce rate" value={formatPercent(c.bounceRate)} />
-        <Stat label="Not opened" value={formatNumber(funnel.notOpened)} />
+        <Stat label="Not opened yet" value={formatNumber(funnel.notOpened)} />
       </section>
 
       <section className="grid gap-4 lg:grid-cols-2">
@@ -232,7 +240,7 @@ export function CampaignReportView({ report }: { report: CampaignReportData }) {
               <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
                 <th className="px-2 py-2">URL</th>
                 <th className="px-2 py-2">Total clicks</th>
-                <th className="px-2 py-2">Unique clicks</th>
+                <th className="px-2 py-2">People who clicked</th>
               </tr>
             </thead>
             <tbody>
@@ -511,11 +519,12 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white px-3 py-3">
       <div className="text-xs text-slate-500">{label}</div>
       <div className="mt-1 text-lg font-semibold text-slate-900">{value}</div>
+      {hint ? <div className="mt-0.5 text-xs text-slate-400">{hint}</div> : null}
     </div>
   );
 }

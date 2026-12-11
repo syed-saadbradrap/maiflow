@@ -394,10 +394,10 @@ export function CampaignDetail({
             label="Sending speed"
             value={`${progress.sendingSpeedPerSecond.toFixed(2)} / sec`}
           />
-          <Stat label="Unique opens" value={formatNumber(progress.uniqueOpens ?? 0)} />
-          <Stat label="Unique clicks" value={formatNumber(progress.uniqueClicks ?? 0)} />
-          <Stat label="Open rate" value={`${(progress.uniqueOpenRate ?? 0).toFixed(1)}%`} />
-          <Stat label="Click rate" value={`${(progress.uniqueClickRate ?? 0).toFixed(1)}%`} />
+          <Stat label="People who opened" value={formatNumber(progress.uniqueOpens ?? 0)} />
+          <Stat label="People who clicked" value={formatNumber(progress.uniqueClicks ?? 0)} />
+          <Stat label="% who opened" value={`${(progress.uniqueOpenRate ?? 0).toFixed(1)}%`} />
+          <Stat label="% who clicked" value={`${(progress.uniqueClickRate ?? 0).toFixed(1)}%`} />
         </div>
         <div className="flex flex-wrap gap-4 text-xs text-slate-500">
           <span>Started {formatDateTime(progress.sendStartedAt)}</span>

@@ -198,8 +198,8 @@ export function ReportsDashboard({ initial }: { initial: Bundle }) {
         />
         <StatCard title="Campaigns sent" value={formatNumber(cards.campaignsSent)} icon={Megaphone} />
         <StatCard title="Emails delivered" value={formatNumber(cards.emailsDelivered)} icon={MailCheck} />
-        <StatCard title="Open rate" value={formatPercent(cards.openRate)} icon={Eye} />
-        <StatCard title="Click rate" value={formatPercent(cards.clickRate)} icon={MousePointerClick} />
+        <StatCard title="% who opened" value={formatPercent(cards.openRate)} icon={Eye} />
+        <StatCard title="% who clicked" value={formatPercent(cards.clickRate)} icon={MousePointerClick} />
         <StatCard title="Bounce rate" value={formatPercent(cards.bounceRate)} icon={AlertTriangle} />
         <StatCard title="Unsubscribe rate" value={formatPercent(cards.unsubscribeRate)} icon={UserMinus} />
       </div>
@@ -207,8 +207,8 @@ export function ReportsDashboard({ initial }: { initial: Bundle }) {
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <MiniStat label="Queued" value={totals.queued} />
         <MiniStat label="Sent" value={totals.sent} />
-        <MiniStat label="Unique opens" value={totals.uniqueOpens} />
-        <MiniStat label="Unique clicks" value={totals.uniqueClicks} />
+        <MiniStat label="People who opened" value={totals.uniqueOpens} />
+        <MiniStat label="People who clicked" value={totals.uniqueClicks} />
         <MiniStat label="Hard / soft bounces" value={`${totals.hardBounces} / ${totals.softBounces}`} />
       </section>
 
