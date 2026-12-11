@@ -54,6 +54,7 @@ async function ContactProfileContent({ contactId }: { contactId: string }) {
           title: event.title,
           description: event.description,
           createdAt: event.createdAt.toISOString(),
+          campaignId: event.campaignId,
         })),
         consentEvents: contact.consentEvents.map((event) => ({
           id: event.id,

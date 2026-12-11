@@ -95,6 +95,7 @@ export async function exportAnalyticsCsvAction(params: {
       const report = await getCampaignReport(workspace.organizationId, params.campaignId);
       const csv = toCsv([
         {
+          section: "summary",
           campaign: report.campaign.name,
           subject: report.campaign.subject,
           sent: report.campaign.sent,
@@ -103,14 +104,31 @@ export async function exportAnalyticsCsvAction(params: {
           uniqueOpens: report.campaign.uniqueOpens,
           clicks: report.campaign.clicks,
           uniqueClicks: report.campaign.uniqueClicks,
+          notOpened: report.funnel.notOpened,
           bounces: report.campaign.bounces,
           unsubscribes: report.campaign.unsubscribes,
           complaints: report.campaign.complaints,
         },
         ...report.links.map((link) => ({
+          section: "link",
           linkUrl: link.url,
           totalClicks: link.totalClicks,
           uniqueClicks: link.uniqueClicks,
+        })),
+        ...report.openers.map((row) => ({
+          section: "opener",
+          email: row.email,
+          openedAt: row.openedAt?.toISOString() ?? "",
+          openCount: row.openCount,
+          clickCount: row.clickCount,
+          minutesToOpen: row.minutesToOpen ?? "",
+        })),
+        ...report.clickers.map((row) => ({
+          section: "clicker",
+          email: row.email,
+          clickedAt: row.clickedAt?.toISOString() ?? "",
+          clickCount: row.clickCount,
+          minutesToClick: row.minutesToClick ?? "",
         })),
       ]);
       return { ok: true as const, filename: `campaign-${params.campaignId}.csv`, csv };

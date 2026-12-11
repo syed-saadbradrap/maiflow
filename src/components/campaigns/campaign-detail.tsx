@@ -75,6 +75,12 @@ type ProgressSnapshot = {
   emailsSent: number;
   emailsFailed: number;
   skippedCount: number;
+  uniqueOpens?: number;
+  uniqueClicks?: number;
+  emailsOpened?: number;
+  emailsClicked?: number;
+  uniqueOpenRate?: number;
+  uniqueClickRate?: number;
   progress: number;
   sendingSpeedPerSecond: number;
   sendStartedAt: string | Date | null;
@@ -125,13 +131,27 @@ export function CampaignDetail({
   );
   const [scheduledLocal, setScheduledLocal] = useState("");
   const [timezone, setTimezone] = useState(campaign.timezone);
+  const [recipientFilter, setRecipientFilter] = useState<
+    "all" | "opened" | "clicked" | "not_opened"
+  >("all");
 
   const editable = ["draft", "scheduled", "paused", "failed"].includes(campaign.status);
   const canControl = ["queued", "sending", "paused", "scheduled"].includes(campaign.status);
   const isActive = ["queued", "sending"].includes(progress.status);
+  const trackEngagement = ["sent", "sending", "paused"].includes(progress.status);
+
+  const filteredRecipients = campaign.recipients.filter((recipient) => {
+    if (recipientFilter === "opened") return Boolean(recipient.openedAt);
+    if (recipientFilter === "clicked") return Boolean(recipient.clickedAt);
+    if (recipientFilter === "not_opened") {
+      return recipient.status === "sent" && !recipient.openedAt;
+    }
+    return true;
+  });
 
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive && !trackEngagement) return;
+    const intervalMs = isActive ? 2000 : 10000;
     const timer = window.setInterval(() => {
       void (async () => {
         const result = await getCampaignProgressAction(campaign.id);
@@ -142,9 +162,9 @@ export function CampaignDetail({
           }
         }
       })();
-    }, 2000);
+    }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [campaign.id, isActive, router]);
+  }, [campaign.id, isActive, trackEngagement, router]);
 
   function run(action: () => Promise<{ ok: boolean; message?: string }>, success: string) {
     startTransition(async () => {
@@ -374,6 +394,10 @@ export function CampaignDetail({
             label="Sending speed"
             value={`${progress.sendingSpeedPerSecond.toFixed(2)} / sec`}
           />
+          <Stat label="Unique opens" value={formatNumber(progress.uniqueOpens ?? 0)} />
+          <Stat label="Unique clicks" value={formatNumber(progress.uniqueClicks ?? 0)} />
+          <Stat label="Open rate" value={`${(progress.uniqueOpenRate ?? 0).toFixed(1)}%`} />
+          <Stat label="Click rate" value={`${(progress.uniqueClickRate ?? 0).toFixed(1)}%`} />
         </div>
         <div className="flex flex-wrap gap-4 text-xs text-slate-500">
           <span>Started {formatDateTime(progress.sendStartedAt)}</span>
@@ -411,12 +435,35 @@ export function CampaignDetail({
         </section>
 
         <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="text-sm font-semibold text-slate-900">Recent recipients</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">Recent recipients</h2>
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  ["all", "All"],
+                  ["opened", "Opened"],
+                  ["clicked", "Clicked"],
+                  ["not_opened", "Not opened"],
+                ] as const
+              ).map(([key, label]) => (
+                <Button
+                  key={key}
+                  size="sm"
+                  variant={recipientFilter === key ? "default" : "outline"}
+                  onClick={() => setRecipientFilter(key)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </div>
           {campaign.recipients.length === 0 ? (
             <p className="text-sm text-slate-500">No recipient jobs yet.</p>
+          ) : filteredRecipients.length === 0 ? (
+            <p className="text-sm text-slate-500">No recipients match this filter.</p>
           ) : (
             <div className="space-y-2">
-              {campaign.recipients.map((recipient) => (
+              {filteredRecipients.map((recipient) => (
                 <div
                   key={recipient.id}
                   className="flex items-start justify-between gap-3 rounded-lg border border-slate-100 px-3 py-2"

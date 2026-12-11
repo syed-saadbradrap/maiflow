@@ -23,19 +23,26 @@ async function ReportContent({ campaignId }: { campaignId: string }) {
           sentAt: report.campaign.sentAt?.toISOString() ?? null,
         },
         links: report.links,
+        funnel: report.funnel,
+        devices: report.devices,
+        clients: report.clients,
         openers: report.openers.map((row) => ({
           id: row.id,
           email: row.email,
+          contactId: row.contactId,
           openedAt: row.openedAt?.toISOString() ?? null,
           openCount: row.openCount,
           clickedAt: row.clickedAt?.toISOString() ?? null,
           clickCount: row.clickCount,
+          minutesToOpen: row.minutesToOpen,
         })),
         clickers: report.clickers.map((row) => ({
           id: row.id,
           email: row.email,
+          contactId: row.contactId,
           clickedAt: row.clickedAt?.toISOString() ?? null,
           clickCount: row.clickCount,
+          minutesToClick: row.minutesToClick,
         })),
         recentEvents: report.recentEvents.map((event) => ({
           id: event.id,
@@ -44,6 +51,8 @@ async function ReportContent({ campaignId }: { campaignId: string }) {
           url: event.url,
           email: event.email,
           createdAt: event.createdAt.toISOString(),
+          device: event.device,
+          client: event.client,
         })),
       }}
     />

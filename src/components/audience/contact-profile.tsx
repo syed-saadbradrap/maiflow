@@ -46,7 +46,14 @@ type ProfileContact = {
   tagAssignments: Array<{ tag: { id: string; name: string; color: string } }>;
   listMemberships: Array<{ list: { id: string; name: string } }>;
   notes: Array<{ id: string; body: string; createdAt: string }>;
-  events: Array<{ id: string; type: string; title: string; description: string | null; createdAt: string }>;
+  events: Array<{
+    id: string;
+    type: string;
+    title: string;
+    description: string | null;
+    createdAt: string;
+    campaignId: string | null;
+  }>;
   consentEvents: Array<{ id: string; status: string; source: string | null; createdAt: string }>;
 };
 
@@ -270,16 +277,31 @@ export function ContactProfile({
               <CardDescription>Campaign activity, imports, and profile changes</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              {contact.events.map((event) => (
-                <div key={event.id} className="rounded-lg border border-slate-200 p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="font-medium text-slate-900">{event.title}</p>
-                    <StatusBadge value={event.type} />
+              {contact.events.length === 0 ? (
+                <p className="text-sm text-slate-500">No activity yet.</p>
+              ) : (
+                contact.events.map((event) => (
+                  <div key={event.id} className="rounded-lg border border-slate-200 p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="font-medium text-slate-900">{event.title}</p>
+                      <StatusBadge value={event.type} />
+                    </div>
+                    {event.description ? (
+                      <p className="mt-1 text-sm text-slate-600">{event.description}</p>
+                    ) : null}
+                    {event.campaignId ? (
+                      <p className="mt-1 text-xs text-slate-500">
+                        <a href={`/campaigns/${event.campaignId}`} className="hover:underline">
+                          View campaign
+                        </a>
+                      </p>
+                    ) : null}
+                    <p className="mt-2 text-xs text-slate-400">
+                      {new Date(event.createdAt).toLocaleString()}
+                    </p>
                   </div>
-                  {event.description ? <p className="mt-1 text-sm text-slate-600">{event.description}</p> : null}
-                  <p className="mt-2 text-xs text-slate-400">{new Date(event.createdAt).toLocaleString()}</p>
-                </div>
-              ))}
+                ))
+              )}
             </CardContent>
           </Card>
         </TabsContent>

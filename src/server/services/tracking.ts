@@ -154,18 +154,22 @@ export async function recordOpenEvent(params: {
   });
 
   if (params.contactId) {
+    const campaignMeta = await prisma.campaign.findUnique({
+      where: { id: params.campaignId },
+      select: { name: true },
+    });
     await prisma.contactEvent.create({
       data: {
         organizationId: params.organizationId,
         contactId: params.contactId,
         campaignId: params.campaignId,
         type: "email_opened",
-        title: "Email opened",
-        description: "Open tracked via pixel (may include privacy proxies/scanners)",
+        title: campaignMeta?.name ? `Opened: ${campaignMeta.name}` : "Email opened",
+        description: isUnique ? "First open tracked" : "Opened again",
         metadata: {
           recipientId: params.recipientId,
           isUnique,
-          verifiedHuman: false,
+          openCount: (recipient.openCount ?? 0) + 1,
         },
       },
     });
@@ -259,20 +263,25 @@ export async function recordClickEvent(params: {
   });
 
   if (params.contactId) {
+    const campaignMeta = await prisma.campaign.findUnique({
+      where: { id: params.campaignId },
+      select: { name: true },
+    });
+    const host = safeHost(params.url);
     await prisma.contactEvent.create({
       data: {
         organizationId: params.organizationId,
         contactId: params.contactId,
         campaignId: params.campaignId,
         type: "link_clicked",
-        title: "Link clicked",
-        description: "Click tracked via redirect",
+        title: campaignMeta?.name ? `Clicked: ${campaignMeta.name}` : "Link clicked",
+        description: host ? `Opened link on ${host}` : "Click tracked via redirect",
         metadata: {
           recipientId: params.recipientId,
           linkId: link.id,
-          // Store host only in timeline to reduce PII leakage in UI dumps
-          host: safeHost(params.url),
+          host,
           isUnique,
+          clickCount: (recipient.clickCount ?? 0) + 1,
         },
       },
     });

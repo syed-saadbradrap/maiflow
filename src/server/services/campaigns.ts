@@ -756,6 +756,12 @@ export async function getCampaignProgress(organizationId: string, campaignId: st
   const speed =
     elapsedMs > 0 ? Number(((campaign.emailsSent / elapsedMs) * 1000).toFixed(2)) : 0;
 
+  const deliveredBase = campaign.emailsDelivered || campaign.emailsSent;
+  const uniqueOpenRate =
+    deliveredBase > 0 ? Number(((campaign.uniqueOpens / deliveredBase) * 100).toFixed(1)) : 0;
+  const uniqueClickRate =
+    deliveredBase > 0 ? Number(((campaign.uniqueClicks / deliveredBase) * 100).toFixed(1)) : 0;
+
   return {
     campaignId: campaign.id,
     status: campaign.status,
@@ -765,6 +771,12 @@ export async function getCampaignProgress(organizationId: string, campaignId: st
     emailsSent: campaign.emailsSent,
     emailsFailed: campaign.emailsFailed,
     skippedCount: campaign.skippedCount,
+    uniqueOpens: campaign.uniqueOpens,
+    uniqueClicks: campaign.uniqueClicks,
+    emailsOpened: campaign.emailsOpened,
+    emailsClicked: campaign.emailsClicked,
+    uniqueOpenRate,
+    uniqueClickRate,
     progress,
     sendingSpeedPerSecond: speed,
     sendStartedAt: campaign.sendStartedAt,

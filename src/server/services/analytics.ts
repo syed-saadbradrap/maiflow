@@ -230,24 +230,28 @@ export async function getCampaignReport(organizationId: string, campaignId: stri
       select: {
         id: true,
         email: true,
+        contactId: true,
         openedAt: true,
         openCount: true,
         clickedAt: true,
         clickCount: true,
+        sentAt: true,
       },
       orderBy: { openedAt: "desc" },
-      take: 200,
+      take: 500,
     }),
     prisma.campaignRecipient.findMany({
       where: { organizationId, campaignId, clickedAt: { not: null } },
       select: {
         id: true,
         email: true,
+        contactId: true,
         clickedAt: true,
         clickCount: true,
+        sentAt: true,
       },
       orderBy: { clickedAt: "desc" },
-      take: 200,
+      take: 500,
     }),
   ]);
 
@@ -267,7 +271,19 @@ export async function getCampaignReport(organizationId: string, campaignId: stri
       : [];
   const emailByRecipientId = new Map(eventRecipients.map((row) => [row.id, row.email]));
 
+  const { parseUserAgent } = await import("@/lib/tracking/user-agent");
+  const deviceCounts: Record<string, number> = {};
+  const clientCounts: Record<string, number> = {};
+  for (const event of recentEvents) {
+    if (event.type !== "open" && event.type !== "click") continue;
+    const parsed = parseUserAgent(event.userAgent);
+    deviceCounts[parsed.device] = (deviceCounts[parsed.device] ?? 0) + 1;
+    clientCounts[parsed.client] = (clientCounts[parsed.client] ?? 0) + 1;
+  }
+
   const audienceConfig = (campaign.audienceConfig ?? {}) as Record<string, unknown>;
+  const sentBase = campaign.emailsDelivered || campaign.emailsSent;
+  const notOpened = Math.max(sentBase - campaign.uniqueOpens, 0);
 
   return {
     campaign: {
@@ -301,21 +317,51 @@ export async function getCampaignReport(organizationId: string, campaignId: stri
       totalClicks: link.totalClicks,
       uniqueClicks: link.uniqueClicks,
     })),
-    openers,
-    clickers,
+    openers: openers.map((row) => ({
+      ...row,
+      minutesToOpen:
+        row.sentAt && row.openedAt
+          ? Math.max(0, Math.round((row.openedAt.getTime() - row.sentAt.getTime()) / 60000))
+          : null,
+    })),
+    clickers: clickers.map((row) => ({
+      ...row,
+      minutesToClick:
+        row.sentAt && row.clickedAt
+          ? Math.max(0, Math.round((row.clickedAt.getTime() - row.sentAt.getTime()) / 60000))
+          : null,
+    })),
+    funnel: {
+      sent: sentBase,
+      uniqueOpens: campaign.uniqueOpens,
+      uniqueClicks: campaign.uniqueClicks,
+      notOpened,
+    },
+    devices: Object.entries(deviceCounts)
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count),
+    clients: Object.entries(clientCounts)
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8),
     recipientStats: Object.fromEntries(
       recipientStats.map((item) => [item.status, item._count._all]),
     ),
-    recentEvents: recentEvents.map((event) => ({
-      id: event.id,
-      type: event.type,
-      isUnique: event.isUnique,
-      url: event.url,
-      createdAt: event.createdAt,
-      email: event.recipientId ? emailByRecipientId.get(event.recipientId) ?? null : null,
-      contactId: event.contactId,
-      recipientId: event.recipientId,
-    })),
+    recentEvents: recentEvents.map((event) => {
+      const parsed = parseUserAgent(event.userAgent);
+      return {
+        id: event.id,
+        type: event.type,
+        isUnique: event.isUnique,
+        url: event.url,
+        createdAt: event.createdAt,
+        email: event.recipientId ? emailByRecipientId.get(event.recipientId) ?? null : null,
+        contactId: event.contactId,
+        recipientId: event.recipientId,
+        device: parsed.device,
+        client: parsed.client,
+      };
+    }),
     privacyNote:
       "Pixel opens may be inflated by Apple Mail Privacy Protection and secure-link scanners. Unique opens count first tracked open per recipient, not verified humans.",
   };
