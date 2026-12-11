@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "regions": ["iad1"],
-  "buildCommand": "prisma migrate deploy && prisma generate && next build",
+  "buildCommand": "node scripts/migrate-with-retry.mjs && prisma generate && next build",
   "installCommand": "npm install"
 }
