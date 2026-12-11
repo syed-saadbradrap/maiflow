@@ -59,7 +59,6 @@ export type CampaignReportData = {
     email: string | null;
     createdAt: string;
   }>;
-  privacyNote: string;
 };
 
 export function CampaignReportView({ report }: { report: CampaignReportData }) {
@@ -108,10 +107,6 @@ export function CampaignReportView({ report }: { report: CampaignReportData }) {
             Download CSV
           </Button>
         </div>
-      </div>
-
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        {report.privacyNote}
       </div>
 
       <section className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">

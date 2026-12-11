@@ -67,7 +67,6 @@ type Bundle = {
       }>;
       subscribersOverTime: Array<{ label: string; total: number }>;
     };
-    privacyNote: string;
   };
   contacts: Array<{
     id: string;
@@ -187,13 +186,6 @@ export function ReportsDashboard({ initial }: { initial: Bundle }) {
             </Button>
           </>
         ) : null}
-      </div>
-
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        <div className="flex items-start gap-2">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>{bundle.workspaceAnalytics.privacyNote}</p>
-        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

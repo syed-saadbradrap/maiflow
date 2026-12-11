@@ -57,7 +57,7 @@ async function DashboardMetrics() {
         <StatCard title="Campaigns sent" value={formatNumber(metrics.totals.campaigns)} icon={Megaphone} />
         <StatCard title="Emails sent" value={formatNumber(metrics.totals.emailsSent)} icon={Send} />
         <StatCard title="Emails delivered" value={formatNumber(metrics.totals.emailsDelivered)} icon={MailCheck} />
-        <StatCard title="Open rate" value={formatPercent(metrics.totals.openRate)} icon={Eye} hint="Includes privacy-proxy opens" />
+        <StatCard title="Open rate" value={formatPercent(metrics.totals.openRate)} icon={Eye} />
         <StatCard
           title="Click rate"
           value={formatPercent(metrics.totals.clickRate)}

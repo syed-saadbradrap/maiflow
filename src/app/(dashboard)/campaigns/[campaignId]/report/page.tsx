@@ -45,7 +45,6 @@ async function ReportContent({ campaignId }: { campaignId: string }) {
           email: event.email,
           createdAt: event.createdAt.toISOString(),
         })),
-        privacyNote: report.privacyNote,
       }}
     />
   );
